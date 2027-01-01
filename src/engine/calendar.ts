@@ -148,9 +148,9 @@ export const REGENT_PRESETS: Readonly<
 export function getEraLeapButtons(era: number): readonly LeapButtonSpec[] {
   if (era <= 0) {
     return [
+      { id: '1d', label: '+1d', years: 1 / 365 },
+      { id: '1w', label: '+1w', years: 7 / 365 },
       { id: '1m', label: '+1m', years: 1 / 12 },
-      { id: '3m', label: '+3m', years: 0.25 },
-      { id: '6m', label: '+6m', years: 0.5 },
       { id: '1y', label: '+1y', years: 1 },
       { id: '3y', label: '+3y', years: 3 },
       { id: '5y', label: '+5y', years: 5 },
@@ -161,8 +161,8 @@ export function getEraLeapButtons(era: number): readonly LeapButtonSpec[] {
       { id: '1d', label: '+1d', years: 1 / 365 },
       { id: '1w', label: '+1w', years: 7 / 365 },
       { id: '1m', label: '+1m', years: 1 / 12 },
-      { id: '3m', label: '+3m', years: 0.25 },
       { id: '1y', label: '+1y', years: 1 },
+      { id: '5y', label: '+5y', years: 5 },
       { id: '10y', label: '+10y', years: 10 },
     ];
   }
