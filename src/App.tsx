@@ -1338,39 +1338,6 @@ export default function App() {
                   </div>
                 </section>
 
-                {/* Active Crimson Crisis Interrupt Card */}
-                {gameState.mortalWorld.activeCrisis && (
-                  <section className="game-panel-crimson animate-crimson-pulse animate-enter rounded-2xl p-5 space-y-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-display text-[11px] uppercase tracking-[0.25em] text-rose-400">
-                          Crimson Seal · Critical Crisis · Year {gameState.mortalWorld.activeCrisis.year}
-                        </p>
-                        <h3 className="mt-0.5 font-display text-xl font-bold text-rose-100">
-                          {gameState.mortalWorld.activeCrisis.title}
-                        </h3>
-                      </div>
-                      <span className="text-2xl">🔥</span>
-                    </div>
-                    <p className="font-prose text-base text-rose-100/90">
-                      {gameState.mortalWorld.activeCrisis.description}
-                    </p>
-                    <div className="grid gap-2.5 sm:grid-cols-2">
-                      {gameState.mortalWorld.activeCrisis.choices.map((ch) => (
-                        <button
-                          key={ch.id}
-                          type="button"
-                          onClick={() => setGameState((s) => resolveMortalCrisis(s, ch.id))}
-                          className="rounded-xl border border-rose-400/45 bg-black/50 p-3 text-left transition hover:border-rose-300 hover:bg-rose-950/60"
-                        >
-                          <p className="font-display text-xs font-bold text-rose-100">{ch.label}</p>
-                          <p className="mt-0.5 font-prose text-sm text-rose-200/75">{ch.hint}</p>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                )}
-
                 {/* Illuminated Dynasty Chronicle (visible on Chronicle pane or Desktop) */}
                 <section
                   className={`game-panel rounded-2xl p-4 sm:p-5 space-y-3 ${
@@ -1795,10 +1762,47 @@ export default function App() {
         </div>
       )}
 
-      {/* BitLife-Style Popup Decision Modal (Age 10 Root Testing Ceremony & Yearly Life Events) */}
-      {gameState.mortalWorld.pendingEvent && (
+      {/* Active Crimson Crisis Modal Popup (Always centered & scrollable, never clipped by bottom dock) */}
+      {gameState.mortalWorld.activeCrisis && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div className="game-panel animate-enter w-full max-w-md rounded-2xl p-5 space-y-4 border-amber-400/60">
+          <div className="game-panel-crimson animate-crimson-pulse animate-enter w-full max-w-md max-h-[85dvh] overflow-y-auto rounded-2xl p-5 space-y-4">
+            <div className="flex items-start justify-between gap-2 border-b border-rose-500/30 pb-3">
+              <div>
+                <p className="font-display text-[11px] font-bold uppercase tracking-[0.22em] text-rose-400">
+                  Crimson Seal · Critical Crisis · Year {gameState.mortalWorld.activeCrisis.year}
+                </p>
+                <h3 className="mt-1 font-display text-lg font-bold text-rose-100">
+                  {gameState.mortalWorld.activeCrisis.title}
+                </h3>
+              </div>
+              <span className="text-2xl">🔥</span>
+            </div>
+
+            <p className="font-prose text-base leading-relaxed text-rose-100/90">
+              {gameState.mortalWorld.activeCrisis.description}
+            </p>
+
+            <div className="space-y-2.5">
+              {gameState.mortalWorld.activeCrisis.choices.map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => setGameState((s) => resolveMortalCrisis(s, ch.id))}
+                  className="w-full min-h-[48px] rounded-xl border border-rose-400/50 bg-black/55 p-3 text-left transition hover:border-rose-300 hover:bg-rose-950/70"
+                >
+                  <p className="font-display text-xs font-bold text-rose-100">{ch.label}</p>
+                  <p className="mt-0.5 font-prose text-sm text-rose-200/80">{ch.hint}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* BitLife-Style Popup Decision Modal (Age 10 Root Testing Ceremony & Yearly Life Events) */}
+      {!gameState.mortalWorld.activeCrisis && gameState.mortalWorld.pendingEvent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="game-panel animate-enter w-full max-w-md max-h-[85dvh] overflow-y-auto rounded-2xl p-5 space-y-4 border-amber-400/60">
             <div className="border-b border-amber-500/25 pb-3">
               <p className="font-display text-[11px] font-bold uppercase tracking-[0.22em] text-amber-400">
                 {gameState.mortalWorld.pendingEvent.kind === 'root_ceremony'

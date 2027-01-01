@@ -314,7 +314,14 @@ export function executeCalendarLeap(
 
   let interruptedByCrisis = false;
   let appliedYears = dtYears;
-  if (allowInterrupt && dtYears >= 1 && !state.mortalWorld.activeCrisis && rng.chance(crisisProbability)) {
+  const canTriggerAdultCrisis = state.character.realm > 0 || state.character.ageYears >= 6;
+  if (
+    allowInterrupt &&
+    canTriggerAdultCrisis &&
+    dtYears >= 1 &&
+    !state.mortalWorld.activeCrisis &&
+    rng.chance(crisisProbability)
+  ) {
     interruptedByCrisis = true;
     // Interrupt occurs partway through the leap (deterministic fraction in 0.25..0.85)
     appliedYears = Number((dtYears * rng.float(0.25, 0.85)).toFixed(4));
@@ -349,6 +356,7 @@ export function executeCalendarLeap(
   const nextGold = Math.max(0, state.mortalWorld.gold + passiveGold + eventGold);
 
   // Passive Martial Tempering / Contemplation ticks driven strictly by elapsed calendar time
+  // (Early childhood ages 0..5 do not train martial arts yet)
   let nextMortalRank = state.character.mortalRank;
   let nextMartialProgress = state.mortalWorld.martialProgress;
   let nextRankTrialPending = state.mortalWorld.rankTrialPending ?? false;
@@ -357,7 +365,7 @@ export function executeCalendarLeap(
   let nextMaxLifespanStr = state.character.maxLifespanYears;
   let focusChronicleNote: string | null = null;
 
-  if (state.character.realm === 0) {
+  if (state.character.realm === 0 && state.character.ageYears >= 6) {
     if (focus === 'martial_tempering' && !nextRankTrialPending && nextMortalRank < 5) {
       // Realistic multi-year pacing: Rank 1 ~2.5y, Rank 2 ~4y, Rank 3 ~6y, Rank 4 ~10y
       const yearlyRateByRank = [0, 40, 25, 16, 10, 0];
