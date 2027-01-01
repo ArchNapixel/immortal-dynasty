@@ -188,19 +188,46 @@ Unified **10-Tier Realm-Matched Hierarchy** across all crafting & scripture syst
 - **Exploit-Proof Log-Power Index:** Computed in **Effective Realm Equivalents (`log10(BP)`)** rather than raw linear sums, paired with a **World Threat Floor** (Era + Territory + Treasure Karma) so disbanding armies cannot cheese raids and liquid auction wealth routes to Thief/Rival events instead of impossible Warlords.
 - **4-Layer Combinatorial Enemies:** `Role × Affinity × Tactic × Realm Tier` + **Adaptive Faction Evolution**.
 
-### Two-Layer Grand Warfare & Exponent-Compressed Formations (`combat.ts`)
-1. **Legion Front (Millions vs. Millions):**
-   ```text
-   LegionPower = Σ(LegionCount_tier × StagePower_tier × GearMult × WarPillMult)
-   EffectiveLegionPower = LegionPower × FormationMult(GeneralRealm, FormationTier) × MoraleFactor
-   ```
-   **Grand Battle Formations** apply **Exponent Compression** (`effectiveGap = realmGap^0.65`) so million-scale armies can genuinely hold off or wear down higher-realm bosses.
-2. **Apex Sky Duel (Founders, Elders & Warlords):**
-   ```text
-   ApexScore = (Attack × 0.45 + Defense × 0.25 + Vitality × 0.15 + SoulSense × 0.15)
-               × ManualMult × ArtifactMult × DomainMult × AffinityCounter × rng(0.92, 1.08)
-   ```
-   Winning the Sky Duel rains **Dao Strikes** onto enemy ground legions (mitigated by Formations & Capital Arrays). UI always displays **Relative Power Badges** (`1.8× Stronger`, `Realm Suppression: +2`) alongside compact `BigNum` strings.
+### Complete Dual-Scale Combat Architecture (`duel.ts` + `combat.ts`)
+
+Combat operates on **two seamlessly linked scales**—so you fight personally when your character is on the line, and command million-scale armies from afar when waging dynasty wars.
+
+#### Scale A: Personal Turn-Based Combat (`duel.ts`)
+- **When It Triggers:** Mortal martial duels, road ambushes, Tournament brackets, Secret Realm bosses, **Heavenly Tribulations**, and **Apex Sky Duels** whenever your character is personally present.
+- **Combat State:** Tracks `Vitality (HP)`, `Aether/Qi Pool`, `Posture / Guard (0–100)`, `Will Stability`, `Alchemical Toxicity`, active `Status Effects` (*Burn, Bleed, Freeze, Poison, Armor-Break, Stagger, Domain-Locked*), and **Telegraphed Enemy Intent** (enemies telegraph lethal moves 1 turn ahead so tactical counterplay beats button-mashing).
+- **Turn Order:** Driven by `SoulSense + MovementArtSpeed + rng(0.95, 1.05)`.
+- **6 Core Turn Actions:**
+  1. **Techniques / Martial Arts:** Execute moves from equipped Manuals (costs Aether/Stamina; applies elemental counters, bleed, or Posture damage).
+  2. **Guard / Parry / Evade:** Mitigates incoming strikes, recovers Posture, or uses a **Movement Art** to dodge a telegraphed finisher and open a **Counter Window**.
+  3. **Artifacts & Talismans:** Trigger equipped weapon arts, barrier relics, or formation flags (cooldown/charge-based).
+  4. **Elixirs:** Drink healing, Aether-restore, detox, or burst-buff elixirs mid-fight (adds Alchemical Toxicity).
+  5. **Bonded Spirit Beast:** Your personal pet acts on a companion sub-turn (*Flank*, *Intercept/Shield*, or *Bloodline Skill*).
+  6. **Domain / Trump Card / Escape:** Deploy your **Personal Domain**, burn blood/lifespan for a forbidden finisher, or trigger an **Escape Art / Soul-Remnant Flee** if the fight turns fatal.
+- **Exact Damage & Posture Math (`BigNum`):**
+  ```text
+  RawDmg       = Attack × SkillMult × ManualMult × ArtifactMult × AffinityCounter × DomainMult × rng(0.92, 1.08)
+  MitigatedDmg = RawDmg / (1 + (TargetDefense / RawDmg)^0.75)
+  ```
+  Breaking `Posture` to `0` inflicts **Staggered** (cancels the enemy's telegraphed move and deals `1.5×` critical damage on the next hit).
+- **Mortal Chasm Enforcement:** Against even a Realm 1 Layer 1 Cultivator, a Tier 0 Mortal Martial Artist faces hard **Realm Suppression** (`10×+` gap + Aether Barrier), making mundane steel bounce off unless they use a forbidden relic or flee.
+- **Heavenly Tribulations as Survival Duels:** Major realm breakthroughs play out as multi-wave duels against **Tribulation Lightning** and **Heart Demon Manifestations**—survive `N` escalating waves using Barrier Artifacts, Defense Arts, Tribulation Elixirs, and Dao Heart resolve.
+
+#### Scale B: Grand Commander Warfare (`combat.ts`)
+- **When It Triggers:** Border wars, Surprise Raids, Capital Sieges, Vassal Rebellions, Spirit Beast Tides, and Star-Sea Campaigns.
+- **Pre-Battle Intel & Doctrine:** Scouts reveal enemy unit mix, affinity, formation, and Apex Commanders. You set: **Formation** (*Shieldwall, Wedge, Encircling Net, Grand Sword Array*), **Target Priority** (*Break Morale, Snipe Apex, Protect Supply*), **War Elixirs**, **Reserve Trigger**, and **Retreat Threshold**.
+- **4-Phase Battle Resolution:**
+  1. **Phase 1 — Vanguard & Siege Barrage:** Scouts, Ambushers, and Spirit-Stone Siege Cannons soften enemy arrays and fortress walls.
+  2. **Phase 2 — Legion Front Clash (Millions vs. Millions):**
+     ```text
+     LegionPower          = Σ(LegionCount_tier × StagePower_tier × GearMult × WarPillMult)
+     EffectiveLegionPower = LegionPower × FormationMult(GeneralRealm, FormationTier) × CounterTriangle × TerrainMod × MoraleFactor
+     ```
+     Uses a **Tactical Counter Triangle** (*Flankers > Ranged/Casters > Heavy Brutes > Flankers*), **Terrain & Weather** (*Narrow Gorge* caps frontage; *Storm* amps Lightning/Tide), and **Exponent-Compressed Grand Battle Formations** (`effectiveGap = realmGap^0.65`) so million-scale armies can genuinely hold off higher-realm bosses.
+  3. **Phase 3 — Apex Sky Duel (Seamless Link to Scale A):**
+     - If **your character is personally leading the battle**, the game drops straight into **Scale A (Personal Turn-Based Combat)** so you duel the enemy Warlord/Patriarch yourself.
+     - Otherwise, resolves deterministically via `ApexScore = (Attack×0.45 + Defense×0.25 + Vitality×0.15 + SoulSense×0.15) × ManualMult × ArtifactMult × DomainMult × AffinityCounter × rng(0.92, 1.08)`.
+  4. **Phase 4 — Morale Rout, Sky-to-Ground Spillover & Aftermath:** Shattering enemy Morale triggers a rout; the Apex Sky Duel winner rains **Dao/Law Strikes** onto enemy ground legions (mitigated by Grand Formations & Capital Arrays). Outputs casualties, loot, Spirit Beast captures, and Nemesis Warlord escape/promotion rolls.
+- **Two Play Paces:** **Fast Auto-Resolve** (routine skirmishes & time-skips, showing clear causal breakdowns) vs. **Interactive Phase Command** (pivotal sieges & Nemesis wars, letting you commit Reserves, trigger Trump Cards, or order a Feigned Retreat between phases). UI always displays **Relative Power Badges** (`1.8× Stronger`, `Realm Suppression: +2`) alongside compact `BigNum` strings.
 
 ---
 
@@ -239,7 +266,9 @@ immortal-dynasty/
 │   │   ├── events.ts         # Calendar Sect Tournaments & Grand Auctions
 │   │   ├── diplomacy.ts      # Standing, Face, Dao Oaths, Blood-Feuds, Vassals & Immortal Dao Council
 │   │   ├── adversaries.ts    # Log-Power Index, Raid Director & Shadow-of-War Nemesis Pyramid
-│   │   ├── combat.ts         # Two-layer warfare (Exponent-Compressed Formations + Apex Sky Duel)
+│   │   ├── duel.ts           # Personal turn-based RPG combat (telegraphs, posture, tribulations)
+│   │   ├── combat.ts         # Grand Commander 4-phase warfare (formations, morale, sky spillover)
+│   │   ├── storylets.ts      # Callback-driven multi-stage narrative arcs & Mortal-to-Immortal prose
 │   │   └── state.ts          # Serializable GameState, IndexedDB persistence & compressed save strings
 │   └── ui/                   # (To be wireframed next — 3-pane responsive Vercel SPA)
 ```
