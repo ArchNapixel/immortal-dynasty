@@ -314,7 +314,7 @@ export function executeCalendarLeap(
 
   let interruptedByCrisis = false;
   let appliedYears = dtYears;
-  const canTriggerAdultCrisis = state.character.realm > 0 || state.character.ageYears >= 6;
+  const canTriggerAdultCrisis = state.character.realm > 0 || state.character.ageYears >= 13;
   if (
     allowInterrupt &&
     canTriggerAdultCrisis &&
