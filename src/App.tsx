@@ -67,12 +67,13 @@ import {
 } from './engine/will.ts';
 
 import { CraftingHall } from './ui/CraftingHall.tsx';
+import { DiplomacyCourt } from './ui/DiplomacyCourt.tsx';
 import { DuelArena } from './ui/DuelArena.tsx';
 import { DynastyHall } from './ui/DynastyHall.tsx';
 import { WarRoom } from './ui/WarRoom.tsx';
 import { WorldExplorer } from './ui/WorldExplorer.tsx';
 
-type ActiveTab = 'chronicle' | 'duel' | 'war' | 'crafting' | 'dynasty' | 'world' | 'explorer';
+type ActiveTab = 'chronicle' | 'duel' | 'war' | 'crafting' | 'dynasty' | 'world' | 'diplomacy' | 'explorer';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('chronicle');
@@ -263,7 +264,7 @@ export default function App() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-3">
           <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-400">
-                Immortal Dynasty · Phase 8
+                Immortal Dynasty · Phase 9
               </p>
             <h1 className="text-lg font-bold tracking-tight text-slate-50">
               {gameState.dynastyName}
@@ -354,6 +355,20 @@ export default function App() {
               }`}
             >
               World &amp; Beasts
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowSetup(false);
+                setActiveTab('diplomacy');
+              }}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                activeTab === 'diplomacy'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              Diplomacy &amp; Nemesis
             </button>
             <button
               type="button"
@@ -538,6 +553,10 @@ export default function App() {
       ) : activeTab === 'world' ? (
         <main className="mx-auto max-w-7xl px-5 py-6">
           <WorldExplorer gameState={gameState} />
+        </main>
+      ) : activeTab === 'diplomacy' ? (
+        <main className="mx-auto max-w-7xl px-5 py-6">
+          <DiplomacyCourt gameState={gameState} />
         </main>
       ) : activeTab === 'explorer' ? (
         <main className="mx-auto max-w-5xl px-5 py-6">

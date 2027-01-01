@@ -148,3 +148,118 @@ export function generateRaidForce(params: {
     enemyForce,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Phase 9: Shadow-of-War Nemesis Command Pyramid
+// ---------------------------------------------------------------------------
+
+export type NemesisRankId = 'captain' | 'elder' | 'grandmaster' | 'sleeping_ancestor';
+
+export interface NemesisOfficer {
+  readonly id: string;
+  readonly name: string;
+  readonly rank: NemesisRankId;
+  readonly realm: number;
+  readonly counterTraits: readonly string[];
+  readonly grudgeMemory: string;
+  readonly isSpyTurncoat: boolean;
+  readonly alive: boolean;
+}
+
+const RANK_LADDER: readonly NemesisRankId[] = [
+  'captain',
+  'elder',
+  'grandmaster',
+  'sleeping_ancestor',
+];
+
+const COUNTER_TRAIT_POOL = [
+  'Flame-Ward Barrier',
+  'Ambush-Proof Scouts',
+  'Formation-Breaker Aura',
+  'Soul-Shielded Will',
+  'Elixir-Shattering Venom',
+] as const;
+
+export function createInitialNemesisPyramid(factionName: string, baseRealm: number): readonly NemesisOfficer[] {
+  return [
+    {
+      id: 'nem-anc-1',
+      name: `Sleeping Ancestor of ${factionName}`,
+      rank: 'sleeping_ancestor',
+      realm: Math.min(100, baseRealm + 12),
+      counterTraits: ['Ancient Law Domain'],
+      grudgeMemory: 'Slumbers beneath the ancestral crypt.',
+      isSpyTurncoat: false,
+      alive: true,
+    },
+    {
+      id: 'nem-gm-1',
+      name: 'Grandmaster Malakor',
+      rank: 'grandmaster',
+      realm: Math.min(100, baseRealm + 6),
+      counterTraits: ['Formation-Breaker Aura'],
+      grudgeMemory: 'Commands the rival banner legions.',
+      isSpyTurncoat: false,
+      alive: true,
+    },
+    {
+      id: 'nem-eld-1',
+      name: 'Blood-Elder Kael',
+      rank: 'elder',
+      realm: Math.min(100, baseRealm + 3),
+      counterTraits: ['Flame-Ward Barrier'],
+      grudgeMemory: 'Swore vengeance for frontier raids.',
+      isSpyTurncoat: false,
+      alive: true,
+    },
+    {
+      id: 'nem-cap-1',
+      name: 'Captain Draven',
+      rank: 'captain',
+      realm: Math.max(1, baseRealm + 1),
+      counterTraits: [],
+      grudgeMemory: 'Leads vanguard skirmishers.',
+      isSpyTurncoat: false,
+      alive: true,
+    },
+  ];
+}
+
+/**
+ * Promotes a surviving Nemesis officer up the Command Pyramid, raises their Realm,
+ * teaches them a new Counter-Trait, and records a grudge memory.
+ */
+export function promoteNemesisSurvivor(
+  pyramid: readonly NemesisOfficer[],
+  officerId: string,
+  seed: string,
+  battleMemory: string,
+): readonly NemesisOfficer[] {
+  const rng = createRng(seed);
+  return pyramid.map((o) => {
+    if (o.id !== officerId || !o.alive) return o;
+    const idx = RANK_LADDER.indexOf(o.rank);
+    const nextRank = RANK_LADDER[Math.min(RANK_LADDER.length - 1, idx + 1)]!;
+    const availableTraits = COUNTER_TRAIT_POOL.filter((t) => !o.counterTraits.includes(t));
+    const newTrait = availableTraits.length > 0 ? rng.pick(availableTraits) : null;
+    return {
+      ...o,
+      rank: nextRank,
+      realm: Math.min(100, o.realm + 2),
+      counterTraits: newTrait ? [...o.counterTraits, newTrait] : o.counterTraits,
+      grudgeMemory: battleMemory,
+    };
+  });
+}
+
+/**
+ * Plants a Spy / Turncoat inside the rival Command Pyramid to sabotage their defenses.
+ */
+export function plantSpyInPyramid(
+  pyramid: readonly NemesisOfficer[],
+  officerId: string,
+): readonly NemesisOfficer[] {
+  return pyramid.map((o) => (o.id === officerId && o.alive ? { ...o, isSpyTurncoat: true } : o));
+}
+
