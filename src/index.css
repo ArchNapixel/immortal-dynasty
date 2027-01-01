@@ -14,8 +14,16 @@
       radial-gradient(ellipse 80% 50% at 50% -10%, rgba(180, 130, 55, 0.14), transparent 70%),
       radial-gradient(ellipse 60% 40% at 85% 95%, rgba(88, 28, 135, 0.10), transparent 70%),
       #09080c;
-    min-height: 100vh;
+    min-height: 100dvh;
     color: #ece4d4;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  select,
+  input {
+    touch-action: manipulation;
   }
 }
 

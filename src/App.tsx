@@ -107,7 +107,10 @@ const NAV_TABS: readonly NavTabSpec[] = [
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('chronicle');
   const [showTitle, setShowTitle] = useState<boolean>(true);
+  const [setupStep, setSetupStep] = useState<1 | 2 | 3>(1);
+  const [mobileChroniclePane, setMobileChroniclePane] = useState<'actions' | 'chronicle' | 'ascend' | 'lineage'>('actions');
   const [showSaveModal, setShowSaveModal] = useState<boolean>(false);
+  const [showMobileDrawer, setShowMobileDrawer] = useState<boolean>(false);
   const [sandboxAllTabs, setSandboxAllTabs] = useState<boolean>(false);
 
   // New Run Setup Form
@@ -291,7 +294,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[#09080c] text-[#ece4d4]">
         {/* Sweeping Hero Illustration */}
-        <div className="relative h-72 sm:h-80 w-full overflow-hidden border-b border-amber-500/25">
+        <div className="relative h-56 sm:h-80 w-full overflow-hidden border-b border-amber-500/25">
           <img
             src="/art/title-banner.jpg"
             alt="Immortal Dynasty Citadel"
@@ -335,69 +338,42 @@ export default function App() {
           </div>
         </div>
 
-        {/* Bloodline Creation Folio */}
-        <main className="mx-auto max-w-5xl px-5 py-8 space-y-7">
-          <div className="game-panel rounded-2xl p-6 space-y-6">
-            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-amber-500/20 pb-4">
+        {/* Bloodline Creation 3-Step Wizard (Zero-Scroll Mobile Friendly) */}
+        <main className="mx-auto max-w-4xl px-3.5 sm:px-5 py-4 sm:py-6">
+          <div className="game-panel animate-enter rounded-2xl p-4 sm:p-6 space-y-4">
+            {/* Stepper Header */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/20 pb-3">
               <div>
-                <h2 className="font-display text-xl font-bold tracking-wide text-amber-100">
-                  Forge Your Founding Bloodline
+                <h2 className="font-display text-base sm:text-xl font-bold tracking-wide text-amber-100">
+                  {setupStep === 1
+                    ? 'I. Choose Starting Origin'
+                    : setupStep === 2
+                      ? 'II. Choose Fated Relic'
+                      : 'III. Name & World-Will'}
                 </h2>
-                <p className="font-prose text-base text-[#b8ae9c]">
-                  Choose where your ancestor enters the mortal world, the Fated Boon they carry, and the temperament of the Heavens.
-                </p>
+                <p className="text-[11px] text-[#a99f8c]">Step {setupStep} of 3</p>
               </div>
-              <button
-                type="button"
-                onClick={startNewRun}
-                className="btn-gilded rounded-lg px-6 py-2.5 font-display text-sm font-bold tracking-wider uppercase"
-              >
-                Begin Chronicle
-              </button>
+              <div className="flex items-center gap-1.5">
+                {([1, 2, 3] as const).map((step) => (
+                  <button
+                    key={step}
+                    type="button"
+                    onClick={() => setSetupStep(step)}
+                    className={`h-7 w-7 rounded-full font-display text-xs font-bold transition ${
+                      setupStep === step
+                        ? 'btn-gilded'
+                        : 'btn-stone text-[#a99f8c]'
+                    }`}
+                  >
+                    {step}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Name & Seed Inputs */}
-            <div className="grid gap-4 sm:grid-cols-3">
-              <label className="block">
-                <span className="font-display text-[11px] uppercase tracking-widest text-amber-400/90">
-                  House / Dynasty Name
-                </span>
-                <input
-                  value={setupDynasty}
-                  onChange={(e) => setSetupDynasty(e.target.value)}
-                  className="game-inset mt-1.5 w-full rounded-lg px-3.5 py-2 font-prose text-base text-amber-50 focus:border-amber-400/60 focus:outline-none"
-                />
-              </label>
-              <label className="block">
-                <span className="font-display text-[11px] uppercase tracking-widest text-amber-400/90">
-                  Founder Name
-                </span>
-                <input
-                  value={setupFounder}
-                  onChange={(e) => setSetupFounder(e.target.value)}
-                  className="game-inset mt-1.5 w-full rounded-lg px-3.5 py-2 font-prose text-base text-amber-50 focus:border-amber-400/60 focus:outline-none"
-                />
-              </label>
-              <label className="block">
-                <span className="font-display text-[11px] uppercase tracking-widest text-amber-400/90">
-                  World Fate Seed
-                </span>
-                <input
-                  value={setupSeed}
-                  onChange={(e) => setSetupSeed(e.target.value)}
-                  className="game-inset mt-1.5 w-full rounded-lg px-3.5 py-2 font-mono-game text-xs text-amber-100 focus:border-amber-400/60 focus:outline-none"
-                />
-              </label>
-            </div>
-
-            <div className="gold-divider" />
-
-            {/* Starting Life Origins */}
-            <div className="space-y-3">
-              <h3 className="font-display text-xs font-semibold uppercase tracking-[0.2em] text-amber-400">
-                I. Starting Life Origin
-              </h3>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {/* Step 1: Starting Life Origins */}
+            {setupStep === 1 && (
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 animate-enter">
                 {STARTING_ORIGINS.map((o) => {
                   const active = setupOrigin === o.id;
                   return (
@@ -405,38 +381,32 @@ export default function App() {
                       key={o.id}
                       type="button"
                       onClick={() => setSetupOrigin(o.id)}
-                      className={`rounded-xl p-4 text-left transition ${
+                      className={`rounded-xl p-3 text-left transition ${
                         active
-                          ? 'border border-amber-400/80 bg-amber-500/12 shadow-[0_0_24px_rgba(212,170,92,0.16)]'
+                          ? 'border border-amber-400/80 bg-amber-500/12 shadow-[0_0_20px_rgba(212,170,92,0.16)]'
                           : 'game-inset hover:border-amber-500/40'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-display text-sm font-bold text-amber-100">
+                        <span className="font-display text-xs sm:text-sm font-bold text-amber-100">
                           {o.name}
                         </span>
-                        <span className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono-game text-[10px] text-amber-300">
-                          {o.startsAscendant ? `Realm ${o.startingRealm}` : `Mortal R${o.startingMortalRank}`}
+                        <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono-game text-[10px] text-amber-300">
+                          {o.startsAscendant ? `R${o.startingRealm}` : `Mortal R${o.startingMortalRank}`}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-[11px] uppercase tracking-wider text-amber-400/70">
-                        {o.subtitle}
-                      </p>
-                      <p className="mt-2 font-prose text-sm leading-snug text-[#cbc1af]">
+                      <p className="mt-1 font-prose text-xs sm:text-sm leading-snug text-[#cbc1af] line-clamp-2">
                         {o.description}
                       </p>
                     </button>
                   );
                 })}
               </div>
-            </div>
+            )}
 
-            {/* Founder Origin Relics */}
-            <div className="space-y-3">
-              <h3 className="font-display text-xs font-semibold uppercase tracking-[0.2em] text-amber-400">
-                II. Fated Origin Relic
-              </h3>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {/* Step 2: Founder Origin Relics */}
+            {setupStep === 2 && (
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 animate-enter">
                 {ORIGIN_RELICS.map((r) => {
                   const active = setupRelic === r.id;
                   return (
@@ -444,59 +414,128 @@ export default function App() {
                       key={r.id}
                       type="button"
                       onClick={() => setSetupRelic(r.id)}
-                      className={`rounded-xl p-3.5 text-left transition ${
+                      className={`rounded-xl p-3 text-left transition ${
                         active
-                          ? 'border border-amber-400/80 bg-amber-500/12 shadow-[0_0_24px_rgba(212,170,92,0.16)]'
+                          ? 'border border-amber-400/80 bg-amber-500/12 shadow-[0_0_20px_rgba(212,170,92,0.16)]'
                           : 'game-inset hover:border-amber-500/40'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-display text-sm font-bold text-amber-100">
+                        <span className="font-display text-xs sm:text-sm font-bold text-amber-100">
                           {r.name}
                         </span>
                         <span className="text-[10px] uppercase tracking-wider text-indigo-300">
                           {r.aspect}
                         </span>
                       </div>
-                      <p className="mt-1.5 font-prose text-sm text-emerald-300/90">+ {r.boon}</p>
-                      <p className="mt-0.5 font-prose text-xs text-rose-300/80">− {r.drawback}</p>
+                      <p className="mt-1 font-prose text-xs sm:text-sm text-emerald-300/90">+ {r.boon}</p>
+                      <p className="mt-0.5 font-prose text-[11px] text-rose-300/80">− {r.drawback}</p>
                     </button>
                   );
                 })}
               </div>
-            </div>
+            )}
 
-            {/* Storyteller & Oath */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-amber-500/20 pt-4">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-display uppercase tracking-wider text-amber-400/80">
-                  World-Will:
-                </span>
-                {(['balanced', 'ruthless', 'chaotic'] as const).map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => setSetupStoryteller(s)}
-                    className={`rounded-md px-3 py-1.5 font-display text-[11px] uppercase tracking-wider transition ${
-                      setupStoryteller === s
-                        ? 'btn-gilded font-bold'
-                        : 'btn-stone text-[#c7bda9]'
-                    }`}
-                  >
-                    {s}
-                  </button>
-                ))}
+            {/* Step 3: Name, Seed & World-Will */}
+            {setupStep === 3 && (
+              <div className="space-y-4 animate-enter">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <label className="block">
+                    <span className="font-display text-[10px] uppercase tracking-widest text-amber-400/90">
+                      House Name
+                    </span>
+                    <input
+                      value={setupDynasty}
+                      onChange={(e) => setSetupDynasty(e.target.value)}
+                      className="game-inset mt-1 w-full rounded-lg px-3 py-2 font-prose text-base text-amber-50 focus:border-amber-400/60 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="font-display text-[10px] uppercase tracking-widest text-amber-400/90">
+                      Founder Name
+                    </span>
+                    <input
+                      value={setupFounder}
+                      onChange={(e) => setSetupFounder(e.target.value)}
+                      className="game-inset mt-1 w-full rounded-lg px-3 py-2 font-prose text-base text-amber-50 focus:border-amber-400/60 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="font-display text-[10px] uppercase tracking-widest text-amber-400/90">
+                      World Seed
+                    </span>
+                    <input
+                      value={setupSeed}
+                      onChange={(e) => setSetupSeed(e.target.value)}
+                      className="game-inset mt-1 w-full rounded-lg px-3 py-2 font-mono-game text-xs text-amber-100 focus:border-amber-400/60 focus:outline-none"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="font-display uppercase tracking-wider text-amber-400/80">
+                      World-Will:
+                    </span>
+                    {(['balanced', 'ruthless', 'chaotic'] as const).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setSetupStoryteller(s)}
+                        className={`rounded-md px-3 py-1.5 font-display text-[11px] uppercase tracking-wider transition ${
+                          setupStoryteller === s
+                            ? 'btn-gilded font-bold'
+                            : 'btn-stone text-[#c7bda9]'
+                        }`}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label className="flex items-center gap-2 font-prose text-sm text-[#cfc5b4] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={setupHardcore}
+                      onChange={(e) => setSetupHardcore(e.target.checked)}
+                      className="accent-rose-500"
+                    />
+                    Hardcore Solo-Founder
+                  </label>
+                </div>
               </div>
+            )}
 
-              <label className="flex items-center gap-2 font-prose text-sm text-[#cfc5b4] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={setupHardcore}
-                  onChange={(e) => setSetupHardcore(e.target.checked)}
-                  className="accent-rose-500"
-                />
-                Hardcore Solo-Founder Oath (No Heir Transfer)
-              </label>
+            {/* Wizard Footer Navigation */}
+            <div className="flex items-center justify-between gap-3 border-t border-amber-500/20 pt-3">
+              <button
+                type="button"
+                disabled={setupStep === 1}
+                onClick={() => setSetupStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3) : 1))}
+                className="btn-stone min-h-[42px] rounded-lg px-4 font-display text-xs uppercase tracking-wider disabled:opacity-35"
+              >
+                ← Back
+              </button>
+              <span className="hidden sm:inline text-xs text-[#a99f8c]">
+                {getOriginDef(setupOrigin).name} · {getRelicDef(setupRelic).name}
+              </span>
+              {setupStep < 3 ? (
+                <button
+                  type="button"
+                  onClick={() => setSetupStep((s) => (s < 3 ? ((s + 1) as 1 | 2 | 3) : 3))}
+                  className="btn-gilded min-h-[42px] rounded-lg px-5 font-display text-xs font-bold uppercase tracking-wider"
+                >
+                  Next →
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={startNewRun}
+                  className="btn-gilded min-h-[42px] rounded-lg px-6 font-display text-xs font-bold uppercase tracking-wider"
+                >
+                  Begin Chronicle ✦
+                </button>
+              )}
             </div>
           </div>
         </main>
@@ -570,24 +609,24 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#09080c] text-[#ece4d4]">
       {/* Top Grand Strategy Resource & Clock Bar */}
       <header className="sticky top-0 z-30 border-b border-amber-500/25 bg-[#100e16]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+        <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2">
           {/* Dynasty Crest & Title */}
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-amber-400/50 bg-gradient-to-b from-amber-500/25 to-amber-950/40 font-display text-lg font-bold text-amber-300 shadow-inner">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/50 bg-gradient-to-b from-amber-500/25 to-amber-950/40 font-display text-base sm:text-lg font-bold text-amber-300 shadow-inner">
               {gameState.dynastyName.charAt(0).toUpperCase()}
             </div>
-            <div>
-              <h1 className="font-display text-base font-bold tracking-wide text-amber-100 leading-tight">
+            <div className="min-w-0">
+              <h1 className="truncate font-display text-sm sm:text-base font-bold tracking-wide text-amber-100 leading-tight">
                 {gameState.dynastyName}
               </h1>
-              <p className="text-[11px] text-[#afa592]">
+              <p className="truncate text-[11px] text-[#afa592]">
                 {gameState.character.name} · <span className="text-amber-300">{currentStage.displayName}</span>
               </p>
             </div>
           </div>
 
-          {/* Resource Ribbon */}
-          <div className="hidden md:flex items-center gap-2 text-xs">
+          {/* Desktop Resource Ribbon */}
+          <div className="hidden lg:flex items-center gap-2 text-xs">
             <div className="game-inset flex items-center gap-1.5 rounded-md px-2.5 py-1">
               <span className="text-amber-400">🪙</span>
               <span className="font-mono-game font-semibold text-amber-200">
@@ -617,41 +656,73 @@ export default function App() {
             </div>
           </div>
 
-          {/* Docked Calendar & Quick Controls */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <div className="game-inset flex items-center gap-1 rounded-lg px-2.5 py-1 mr-1">
+          {/* Right: Year + Desktop Time Controls + Vault */}
+          <div className="flex items-center gap-1.5">
+            <div className="game-inset flex items-center gap-1 rounded-lg px-2 py-1">
               <span className="font-display text-[11px] uppercase tracking-wider text-amber-400">
-                Year {gameState.worldYear}
+                Y{gameState.worldYear}
               </span>
-              <span className="text-[10px] text-[#8a8070]">· Gen {gameState.generation}</span>
+              <span className="text-[10px] text-[#8a8070]">· G{gameState.generation}</span>
             </div>
-            {eraLeapButtons.slice(0, 4).map((btn) => (
-              <button
-                key={btn.id}
-                type="button"
-                disabled={Boolean(gameState.mortalWorld.activeCrisis)}
-                onClick={() => handleCalendarLeap(btn.years)}
-                className="btn-stone rounded-md px-2.5 py-1 font-mono-game text-xs font-semibold text-amber-300 disabled:opacity-40"
-              >
-                {btn.label}
-              </button>
-            ))}
+            <div className="hidden md:flex items-center gap-1">
+              {eraLeapButtons.slice(0, 4).map((btn) => (
+                <button
+                  key={btn.id}
+                  type="button"
+                  disabled={Boolean(gameState.mortalWorld.activeCrisis)}
+                  onClick={() => handleCalendarLeap(btn.years)}
+                  className="btn-stone rounded-md px-2.5 py-1.5 font-mono-game text-xs font-semibold text-amber-300 disabled:opacity-40"
+                >
+                  {btn.label}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               onClick={() => setShowSaveModal(true)}
-              className="btn-stone rounded-md px-2.5 py-1 text-xs text-[#d6ccb8]"
+              className="btn-stone min-h-[36px] rounded-md px-2.5 py-1 text-xs text-[#d6ccb8]"
               title="Vault & Chronicle Settings"
             >
-              ⚙ Vault
+              ⚙
             </button>
+          </div>
+        </div>
+
+        {/* Mobile Vitals Strip (< lg) — Time controls live in the pinned bottom thumb dock */}
+        <div className="lg:hidden border-t border-amber-500/15 bg-[#0b0a10]/95 px-3 py-1.5">
+          <div className="grid grid-cols-4 gap-1.5 text-[11px]">
+            <div className="game-inset flex items-center justify-center gap-1 rounded px-1.5 py-1">
+              <span>🪙</span>
+              <span className="font-mono-game font-semibold text-amber-200 truncate">
+                {gameState.mortalWorld.gold}
+              </span>
+            </div>
+            <div className="game-inset flex items-center justify-center gap-1 rounded px-1.5 py-1">
+              <span className="text-indigo-400">✦</span>
+              <span className="font-mono-game font-semibold text-indigo-200">
+                {gameState.character.willHeart}
+              </span>
+            </div>
+            <div className="game-inset flex items-center justify-center gap-1 rounded px-1.5 py-1">
+              <span className="text-emerald-400">⚔</span>
+              <span className="font-mono-game font-semibold text-emerald-200 truncate">
+                {formatBigNum(currentStage.combatPower)}
+              </span>
+            </div>
+            <div className="game-inset flex items-center justify-center gap-1 rounded px-1.5 py-1">
+              <span>⏳</span>
+              <span className="font-mono-game font-semibold text-amber-100 truncate">
+                {Math.floor(gameState.character.ageYears)}/{formatBigNum(currentStage.maxLifespanYears)}
+              </span>
+            </div>
           </div>
         </div>
       </header>
 
-      {/* Main Shell: Left Progressive Sidebar + Active Game Viewport */}
+      {/* Main Shell: Desktop Left Sidebar + Active Game Viewport */}
       <div className="mx-auto flex w-full max-w-[1500px] flex-1 flex-col lg:flex-row">
-        {/* Left Navigation Rail (Progressive Disclosure by Era) */}
-        <aside className="flex lg:w-52 shrink-0 flex-row lg:flex-col justify-between gap-2 overflow-x-auto border-b lg:border-b-0 lg:border-r border-amber-500/20 bg-[#0d0c12]/90 p-3">
+        {/* Desktop Left Navigation Rail (Hidden on mobile — mobile uses Fixed Bottom Nav) */}
+        <aside className="hidden lg:flex lg:w-52 shrink-0 flex-col justify-between gap-2 border-r border-amber-500/20 bg-[#0d0c12]/90 p-3">
           <nav className="flex lg:flex-col gap-1.5">
             {NAV_TABS.map((tab) => {
               const unlocked = sandboxAllTabs || gameState.era >= tab.minEra;
@@ -702,8 +773,8 @@ export default function App() {
           </div>
         </aside>
 
-        {/* Active Game Content */}
-        <main className="flex-1 p-4 sm:p-5">
+        {/* Active Game Content (extra bottom padding on mobile for pinned Time + Nav dock) */}
+        <main className="flex-1 p-3.5 sm:p-5 pb-36 lg:pb-6">
           {toast && (
             <div className="mb-4 flex items-center justify-between rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
               <span className="font-prose text-sm">{toast}</span>
@@ -811,13 +882,42 @@ export default function App() {
               </div>
             </div>
           ) : (
-            /* MAIN PLAYABLE CHRONICLE SCREEN */
-            <div className="grid gap-5 xl:grid-cols-12">
+            /* MAIN PLAYABLE CHRONICLE SCREEN (Segmented on Mobile for Minimal Scrolling) */
+            <div className="space-y-3.5 xl:space-y-0 xl:grid xl:gap-5 xl:grid-cols-12">
+              {/* Mobile Compact Sub-View Switcher (< xl) */}
+              <div className="xl:hidden grid grid-cols-4 gap-1.5 rounded-xl border border-amber-500/20 bg-[#0e0c14] p-1">
+                {(
+                  [
+                    ['actions', '⚔ Play'],
+                    ['chronicle', '📜 Log'],
+                    ['ascend', '✦ Ascend'],
+                    ['lineage', '👑 Heir'],
+                  ] as const
+                ).map(([paneId, label]) => (
+                  <button
+                    key={paneId}
+                    type="button"
+                    onClick={() => setMobileChroniclePane(paneId)}
+                    className={`min-h-[36px] rounded-lg font-display text-[11px] font-semibold transition ${
+                      mobileChroniclePane === paneId
+                        ? 'btn-gilded text-[#120d05]'
+                        : 'text-[#afa592]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
               {/* CENTER-LEFT: Illustrated Scene Viewport, Action Deck, Crisis & Illuminated Chronicle */}
-              <div className="space-y-5 xl:col-span-8">
-                {/* Painted Atmospheric Scene Viewport */}
-                <section className="game-panel relative overflow-hidden rounded-2xl">
-                  <div className="relative h-56 sm:h-64 w-full">
+              <div className="space-y-4 xl:col-span-8">
+                {/* Painted Atmospheric Scene Viewport (visible on Actions pane or Desktop) */}
+                <section
+                  className={`game-panel relative overflow-hidden rounded-2xl ${
+                    mobileChroniclePane === 'actions' ? 'block' : 'hidden xl:block'
+                  }`}
+                >
+                  <div className="relative h-44 sm:h-60 w-full">
                     <img
                       src={sceneArtwork}
                       alt={gameState.character.realm === 0 ? 'Mortal Frontier Keep' : 'Ascendant Sanctum'}
@@ -1084,8 +1184,12 @@ export default function App() {
                   </section>
                 )}
 
-                {/* Illuminated Dynasty Chronicle */}
-                <section className="game-panel rounded-2xl p-5 space-y-3">
+                {/* Illuminated Dynasty Chronicle (visible on Chronicle pane or Desktop) */}
+                <section
+                  className={`game-panel rounded-2xl p-4 sm:p-5 space-y-3 ${
+                    mobileChroniclePane === 'chronicle' ? 'block animate-enter' : 'hidden xl:block'
+                  }`}
+                >
                   <div className="flex items-center justify-between border-b border-amber-500/20 pb-2.5">
                     <h3 className="font-display text-sm font-bold uppercase tracking-[0.18em] text-amber-300">
                       📜 Illuminated Chronicle of {gameState.dynastyName}
@@ -1178,6 +1282,7 @@ export default function App() {
                 )}
 
                 {/* 5 Pathways Across the Chasm (Mortal) OR Breakthrough Rites (Ascendant) */}
+                <div className={mobileChroniclePane === 'ascend' ? 'block animate-enter' : 'hidden xl:block'}>
                 {gameState.character.realm === 0 ? (
                   <section className="game-panel rounded-2xl p-4 space-y-3">
                     <div className="flex items-center justify-between border-b border-amber-500/20 pb-2">
@@ -1255,9 +1360,14 @@ export default function App() {
                     </button>
                   </section>
                 )}
+                </div>
 
                 {/* Strict Heir Succession & Hall of Ancestors */}
-                <section className="game-panel rounded-2xl p-4 space-y-3">
+                <section
+                  className={`game-panel rounded-2xl p-4 space-y-3 ${
+                    mobileChroniclePane === 'lineage' ? 'block animate-enter' : 'hidden xl:block'
+                  }`}
+                >
                   <div className="flex items-center justify-between border-b border-amber-500/20 pb-2">
                     <h3 className="font-display text-xs font-bold uppercase tracking-[0.18em] text-amber-300">
                       👑 Bloodline &amp; Heir Law
@@ -1352,6 +1462,151 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* Fixed Mobile Bottom Dock: Always-Accessible Time-Skip Movement (+1m/+3m/+6m/+1y on far right) + Nav */}
+      <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-amber-500/35 bg-[#0e0c14]/98 backdrop-blur-md pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_30px_rgba(0,0,0,0.65)]">
+        {/* Primary Movement Row: Time-Skip Buttons (+1y anchored rightmost) */}
+        <div className="grid grid-cols-4 gap-1.5 px-2.5 pt-2 pb-1.5 border-b border-amber-500/15">
+          {eraLeapButtons.slice(0, 4).map((btn, idx) => {
+            const isRightmostYear = idx === 3;
+            return (
+              <button
+                key={btn.id}
+                type="button"
+                disabled={Boolean(gameState.mortalWorld.activeCrisis)}
+                onClick={() => handleCalendarLeap(btn.years)}
+                className={`min-h-[42px] rounded-xl font-mono-game text-xs font-bold tracking-wide disabled:opacity-35 ${
+                  isRightmostYear
+                    ? 'btn-gilded text-[#120d05]'
+                    : 'btn-stone text-amber-200'
+                }`}
+              >
+                {btn.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Secondary Row: Compact Game View Navigation */}
+        <nav className="grid grid-cols-4 gap-1 px-2 py-1">
+          {[
+            { id: 'chronicle' as const, icon: '📜', label: 'Chronicle' },
+            { id: 'duel' as const, icon: '⚔️', label: 'Duel' },
+            { id: 'world' as const, icon: '🧭', label: 'World' },
+          ].map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setShowMobileDrawer(false);
+                }}
+                className={`flex min-h-[42px] flex-col items-center justify-center rounded-lg text-[10px] transition ${
+                  active
+                    ? 'bg-amber-500/20 text-amber-200 font-display font-bold border border-amber-400/50'
+                    : 'text-[#afa592]'
+                }`}
+              >
+                <span className="text-sm leading-none">{item.icon}</span>
+                <span className="mt-0.5 leading-none">{item.label}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setShowMobileDrawer((v) => !v)}
+            className={`flex min-h-[42px] flex-col items-center justify-center rounded-lg text-[10px] transition ${
+              showMobileDrawer
+                ? 'bg-amber-500/20 text-amber-200 font-display font-bold border border-amber-400/50'
+                : 'text-[#afa592]'
+            }`}
+          >
+            <span className="text-sm leading-none">👑</span>
+            <span className="mt-0.5 leading-none">Realms</span>
+          </button>
+        </nav>
+      </div>
+
+      {/* Mobile "Realms & Systems" Bottom Sheet Drawer */}
+      {showMobileDrawer && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 flex items-end bg-black/70 backdrop-blur-sm"
+          onClick={() => setShowMobileDrawer(false)}
+        >
+          <div
+            className="game-panel animate-enter w-full rounded-t-2xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-amber-500/20 pb-2.5">
+              <h3 className="font-display text-sm font-bold uppercase tracking-wider text-amber-200">
+                Dynasty Systems &amp; Eras
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowMobileDrawer(false)}
+                className="btn-stone rounded-md px-2.5 py-1 text-xs"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {NAV_TABS.map((tab) => {
+                const unlocked = sandboxAllTabs || gameState.era >= tab.minEra;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    disabled={!unlocked}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setShowMobileDrawer(false);
+                    }}
+                    className={`flex min-h-[46px] items-center justify-between rounded-xl px-3 py-2 text-left text-xs ${
+                      active
+                        ? 'border border-amber-400 bg-amber-500/20 font-display font-bold text-amber-200'
+                        : unlocked
+                          ? 'btn-stone text-[#ddd3c0]'
+                          : 'game-inset opacity-50 text-[#6e6658]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      <span>{tab.icon}</span>
+                      <span className="truncate">{tab.label}</span>
+                    </span>
+                    {!unlocked && <span className="text-[10px]">🔒</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between border-t border-amber-500/15 pt-3 text-xs">
+              <label className="flex items-center gap-2 text-[#b8ae9c]">
+                <input
+                  type="checkbox"
+                  checked={sandboxAllTabs}
+                  onChange={(e) => setSandboxAllTabs(e.target.checked)}
+                  className="accent-amber-400"
+                />
+                Unlock All Eras (Sandbox)
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileDrawer(false);
+                  setShowTitle(true);
+                }}
+                className="btn-stone rounded-lg px-3 py-1.5 font-display text-[11px] text-amber-300"
+              >
+                Title Screen
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Vault / IndexedDB Save Modal (Hidden off main screen until clicked) */}
       {showSaveModal && (
