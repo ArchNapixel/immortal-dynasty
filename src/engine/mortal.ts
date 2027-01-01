@@ -100,12 +100,20 @@ export interface AncestorMemorial {
   readonly epitaphLine: string;
 }
 
+export type ActiveFocusId = 'martial_tempering' | 'estate_stewardship' | 'quiet_contemplation';
+
 export interface MortalWorldState {
   readonly gold: number;
   readonly estates: number;
   readonly guards: number;
   readonly mortalPrestige: number;
   readonly martialProgress: number; // 0..100 toward next mortal rank
+  /** Passive activity focus advanced by time-skipping (+1m/+3m/+6m/+1y). */
+  readonly activeFocus: ActiveFocusId;
+  /** Major Activity charges remaining (max 2/year, refreshed by advancing time). */
+  readonly activitiesRemaining: number;
+  /** True when Martial Mastery hits 100% at Rank 2..4 and requires a Combat Trial victory to promote. */
+  readonly rankTrialPending: boolean;
   /** Hidden Tier-0 Destiny Pity meter (`0..100`). At 100, guarantees a Threshold Catalyst. */
   readonly aetherResonance: number;
   readonly catalystUnlocked: AwakeningPathwayId | null;
@@ -362,12 +370,152 @@ export function createInitialMortalWorld(originId: FounderOriginId): MortalWorld
     guards: origin.startingGuards,
     mortalPrestige: originId === 'mortal_noble' ? 25 : originId === 'wandering_prodigy' ? 15 : 5,
     martialProgress: 0,
+    activeFocus: 'martial_tempering',
+    activitiesRemaining: 2,
+    rankTrialPending: false,
     aetherResonance: origin.hasAetherRoot ? 100 : 0,
     catalystUnlocked: null,
     hasAetherRoot: origin.hasAetherRoot,
     rootQuality: origin.rootQuality,
     activeCrisis: null,
     completedPathway: origin.startsAscendant ? 'bloodline_inheritance' : null,
+  };
+}
+
+export function setActiveFocus(state: GameState, focus: ActiveFocusId): GameState {
+  return {
+    ...state,
+    mortalWorld: {
+      ...state.mortalWorld,
+      activeFocus: focus,
+    },
+  };
+}
+
+/**
+ * Resolves the outcome of a Frontier Monster Hunt or Mortal Rank Breakthrough Trial.
+ * Consumes 1 Major Activity charge; victory grants Combat Insight, Gold, Resonance,
+ * and breaks through `rankTrialPending` into the next Mortal Martial Rank!
+ */
+export function resolveMonsterHuntOutcome(
+  state: GameState,
+  won: boolean,
+  enemyLabel = 'Frontier Beast',
+): GameState {
+  if (state.gameOver) return state;
+  const rng = createRng(state.seed, state.rngState);
+  const remainingCharges = Math.max(0, state.mortalWorld.activitiesRemaining - 1);
+
+  if (!won) {
+    const nextWill = Math.max(0, state.character.willHeart - 12);
+    return {
+      ...state,
+      rngState: rng.getState(),
+      character: { ...state.character, willHeart: nextWill },
+      mortalWorld: { ...state.mortalWorld, activitiesRemaining: remainingCharges },
+      chronicle: appendChronicle(
+        state.chronicle,
+        state.worldYear,
+        'war',
+        `${state.character.name} was forced back by ${enemyLabel} (-12 Will-Heart).`,
+      ),
+    };
+  }
+
+  const goldLoot = rng.int(35, 85) + state.character.mortalRank * 15;
+  const resonanceGain = rng.int(8, 15);
+  const nextResonance = Math.min(100, state.mortalWorld.aetherResonance + resonanceGain);
+  const catalystUnlocked =
+    state.mortalWorld.catalystUnlocked ?? (nextResonance >= 100 ? 'fated_treasure' : null);
+
+  let nextRank = state.character.mortalRank;
+  let nextProgress = state.mortalWorld.martialProgress;
+  let nextTrialPending = state.mortalWorld.rankTrialPending;
+  let nextMaxLifespan = state.character.maxLifespanYears;
+  let chronicle = state.chronicle;
+
+  if (state.character.realm === 0) {
+    if (nextTrialPending && nextRank < 5) {
+      nextRank += 1;
+      nextProgress = 0;
+      nextTrialPending = false;
+      const rankStats = getMortalRankStats(nextRank);
+      nextMaxLifespan = serializeBigNum(rankStats.maxLifespanYears);
+      chronicle = appendChronicle(
+        chronicle,
+        state.worldYear,
+        'breakthrough',
+        `COMBAT BREAKTHROUGH! Slaying ${enemyLabel} shattered ${state.character.name}'s bottleneck — promoted to ${rankStats.displayName} (+${goldLoot} Gold)!`,
+      );
+    } else if (nextRank < 5) {
+      const insightGain = rng.int(16, 26);
+      nextProgress = Math.min(100, nextProgress + insightGain);
+      if (nextProgress >= 100) {
+        if (nextRank === 1) {
+          nextRank = 2;
+          nextProgress = 0;
+          const rankStats = getMortalRankStats(2);
+          nextMaxLifespan = serializeBigNum(rankStats.maxLifespanYears);
+          chronicle = appendChronicle(
+            chronicle,
+            state.worldYear,
+            'breakthrough',
+            `Slaying ${enemyLabel} forged ${state.character.name} into a ${rankStats.displayName} (+${goldLoot} Gold)!`,
+          );
+        } else {
+          nextTrialPending = true;
+          chronicle = appendChronicle(
+            chronicle,
+            state.worldYear,
+            'war',
+            `Slew ${enemyLabel} (+${goldLoot} Gold, Mastery 100%) — a Rank Breakthrough Combat Trial is now required to ascend further!`,
+          );
+        }
+      } else {
+        chronicle = appendChronicle(
+          chronicle,
+          state.worldYear,
+          'war',
+          `Slew ${enemyLabel} (+${goldLoot} Gold, +${insightGain}% Combat Insight, +${resonanceGain}% Resonance).`,
+        );
+      }
+    } else {
+      chronicle = appendChronicle(
+        chronicle,
+        state.worldYear,
+        'war',
+        `Slew ${enemyLabel} (+${goldLoot} Gold, +${resonanceGain}% Resonance).`,
+      );
+    }
+  } else {
+    chronicle = appendChronicle(
+      chronicle,
+      state.worldYear,
+      'war',
+      `Vanquished ${enemyLabel} (+${goldLoot} Gold).`,
+    );
+  }
+
+  return {
+    ...state,
+    rngState: rng.getState(),
+    peakMortalRank: Math.max(state.peakMortalRank, nextRank),
+    character: {
+      ...state.character,
+      mortalRank: nextRank,
+      maxLifespanYears: nextMaxLifespan,
+    },
+    mortalWorld: {
+      ...state.mortalWorld,
+      gold: state.mortalWorld.gold + goldLoot,
+      mortalPrestige: state.mortalWorld.mortalPrestige + 8,
+      martialProgress: nextProgress,
+      rankTrialPending: nextTrialPending,
+      activitiesRemaining: remainingCharges,
+      aetherResonance: nextResonance,
+      catalystUnlocked,
+    },
+    chronicle,
   };
 }
 
@@ -812,10 +960,11 @@ export function sireProgeny(state: GameState): GameState {
 }
 
 /**
- * Embarks on a frontier expedition to gather coin, prestige, and uncover a Threshold Catalyst.
+ * Embarks on a frontier expedition (consumes 1 Major Activity charge) to gather coin,
+ * prestige, and uncover a Threshold Catalyst.
  */
 export function launchFrontierExpedition(state: GameState): GameState {
-  if (state.gameOver) return state;
+  if (state.gameOver || state.mortalWorld.activitiesRemaining <= 0) return state;
 
   const rng = createRng(state.seed, state.rngState);
   const goldFound = rng.int(45, 115) + (state.originRelic === 'sovereign_mirror' ? 40 : 0);
@@ -841,12 +990,13 @@ export function launchFrontierExpedition(state: GameState): GameState {
         ...state.mortalWorld,
         gold: state.mortalWorld.gold + goldFound,
         mortalPrestige: state.mortalWorld.mortalPrestige + 8,
+        activitiesRemaining: Math.max(0, state.mortalWorld.activitiesRemaining - 1),
         aetherResonance: nextResonance,
         catalystUnlocked: catalyst,
       },
       chronicle: appendChronicle(state.chronicle, state.worldYear, 'milestone', msg),
     },
-    1,
+    0.5,
   );
 }
 
@@ -1310,7 +1460,9 @@ export function advancePrologueTime(state: GameState, deltaYears: number): GameS
   if (state.gameOver || deltaYears <= 0) return state;
 
   const rng = createRng(state.seed, state.rngState);
-  const nextWorldYear = Number((state.worldYear + deltaYears).toFixed(2));
+  const exactYear = state.worldYear + (state.worldDay - 1) / 365 + deltaYears;
+  const nextWorldYear = Math.floor(exactYear);
+  const nextWorldDay = Math.max(1, Math.min(365, Math.floor((exactYear - nextWorldYear) * 365) + 1));
   const nextAge = Number((state.character.ageYears + deltaYears).toFixed(2));
   const maxLifespanNum = toNumber(parseBigNum(state.character.maxLifespanYears));
 
@@ -1349,8 +1501,8 @@ export function advancePrologueTime(state: GameState, deltaYears: number): GameS
   let nextState: GameState = {
     ...state,
     rngState: rng.getState(),
-    worldYear: Math.floor(nextWorldYear),
-    worldDay: Math.max(1, Math.min(365, Math.round((nextWorldYear % 1) * 365) || 1)),
+    worldYear: nextWorldYear,
+    worldDay: nextWorldDay,
     character: {
       ...state.character,
       ageYears: nextAge,
@@ -1361,6 +1513,10 @@ export function advancePrologueTime(state: GameState, deltaYears: number): GameS
     mortalWorld: {
       ...state.mortalWorld,
       gold: state.mortalWorld.gold + income,
+      activitiesRemaining: Math.min(
+        2,
+        state.mortalWorld.activitiesRemaining + Math.floor(deltaYears * 2),
+      ),
     },
     chronicle,
   };

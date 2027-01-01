@@ -8,12 +8,15 @@ import {
   designateHeir,
   handleCharacterDeath,
   launchFrontierExpedition,
+  resolveMonsterHuntOutcome,
   resolveMortalCrisis,
   seekMarriageAlliance,
+  setActiveFocus,
   setHeirLaw,
   sireProgeny,
   trainMortalMartialArts,
 } from './mortal.ts';
+import { executeCalendarLeap } from './calendar.ts';
 import { createInitialGameState } from './state.ts';
 
 describe('mortal.ts — Phase 2 Mortal World, Awakening Pathways & Strict Heir Rule', () => {
@@ -181,5 +184,25 @@ describe('mortal.ts — Phase 2 Mortal World, Awakening Pathways & Strict Heir R
     expect(survived.gameOver).toBe(false);
     expect(survived.mortalWorld.activeCrisis).toBeNull();
     expect(survived.mortalWorld.aetherResonance).toBe(15);
+  });
+
+  it('requires elapsed calendar time for passive Martial Tempering and Combat Trials for Rank 2+ bottlenecks', () => {
+    let state = createInitialGameState({
+      seed: 'focus-trial-seed',
+      founderOrigin: 'mortal_noble', // Starts at Rank 2 (Footman)
+    });
+    state = setActiveFocus(state, 'martial_tempering');
+
+    // Leap 5 years -> hits 100% mastery at Rank 2 and triggers Combat Trial bottleneck (no auto-rank-up!)
+    const leaped = executeCalendarLeap(state, 5, { allowInterrupt: false });
+    expect(leaped.state.worldYear).toBe(6);
+    expect(leaped.state.character.mortalRank).toBe(2);
+    expect(leaped.state.mortalWorld.rankTrialPending).toBe(true);
+
+    // Winning the Combat Trial breaks the bottleneck into Rank 3 (Knight / Duelist)
+    const promoted = resolveMonsterHuntOutcome(leaped.state, true, 'Alpha Frontier Beast');
+    expect(promoted.character.mortalRank).toBe(3);
+    expect(promoted.mortalWorld.rankTrialPending).toBe(false);
+    expect(promoted.mortalWorld.activitiesRemaining).toBe(1);
   });
 });

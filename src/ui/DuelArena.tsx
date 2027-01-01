@@ -13,16 +13,34 @@ import type { GameState } from '../engine/state.ts';
 
 interface DuelArenaProps {
   gameState: GameState;
+  initialHuntEnemy?: string | null;
+  onHuntResolved?: (won: boolean, enemyLabel: string) => void;
 }
 
-export function DuelArena({ gameState }: DuelArenaProps) {
+export function DuelArena({ gameState, initialHuntEnemy, onHuntResolved }: DuelArenaProps) {
   const [duel, setDuel] = useState<DuelState>(() =>
-    createPersonalDuel(gameState, { mode: 'duel' }),
+    createPersonalDuel(gameState, {
+      mode: 'duel',
+      enemyName: initialHuntEnemy ?? undefined,
+    }),
   );
   const [shakeKey, setShakeKey] = useState<number>(0);
+  const [reported, setReported] = useState<boolean>(false);
 
   const act = (payload: DuelActionPayload) => {
-    setDuel((prev) => executeDuelTurn(prev, payload));
+    setDuel((prev) => {
+      const next = executeDuelTurn(prev, payload);
+      if (
+        !reported &&
+        onHuntResolved &&
+        initialHuntEnemy &&
+        (next.outcome === 'victory' || next.outcome === 'defeat')
+      ) {
+        setReported(true);
+        setTimeout(() => onHuntResolved(next.outcome === 'victory', initialHuntEnemy), 0);
+      }
+      return next;
+    });
     setShakeKey((k) => k + 1);
   };
 

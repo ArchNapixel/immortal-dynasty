@@ -16,6 +16,7 @@ import {
 } from './engine/calendar.ts';
 import {
   AWAKENING_PATHWAYS,
+  type ActiveFocusId,
   type AwakeningPathwayId,
   type HeirLawId,
   ORIGIN_RELICS,
@@ -25,11 +26,12 @@ import {
   getOriginDef,
   getRelicDef,
   launchFrontierExpedition,
+  resolveMonsterHuntOutcome,
   resolveMortalCrisis,
   seekMarriageAlliance,
+  setActiveFocus,
   setHeirLaw,
   sireProgeny,
-  trainMortalMartialArts,
 } from './engine/mortal.ts';
 import {
   type FoundationGradeId,
@@ -110,6 +112,7 @@ export default function App() {
   const [showSaveModal, setShowSaveModal] = useState<boolean>(false);
   const [showMobileDrawer, setShowMobileDrawer] = useState<boolean>(false);
   const [sandboxAllTabs, setSandboxAllTabs] = useState<boolean>(false);
+  const [activeHuntEnemy, setActiveHuntEnemy] = useState<string | null>(null);
 
   // New Run Setup Form
   const [setupOrigin, setSetupOrigin] = useState<FounderOriginId>('mortal_child');
@@ -787,7 +790,20 @@ export default function App() {
           )}
 
           {activeTab === 'duel' ? (
-            <DuelArena gameState={gameState} />
+            <DuelArena
+              key={activeHuntEnemy ?? 'standard-duel'}
+              gameState={gameState}
+              initialHuntEnemy={activeHuntEnemy}
+              onHuntResolved={(won, enemyLabel) => {
+                setGameState((s) => resolveMonsterHuntOutcome(s, won, enemyLabel));
+                setActiveHuntEnemy(null);
+                setToast(
+                  won
+                    ? `Victory over ${enemyLabel}! Combat Insight & Breakthrough progress awarded.`
+                    : `Forced back by ${enemyLabel}. Recover and train before retrying.`,
+                );
+              }}
+            />
           ) : activeTab === 'war' ? (
             <WarRoom gameState={gameState} />
           ) : activeTab === 'crafting' ? (
@@ -1051,26 +1067,89 @@ export default function App() {
                   </div>
 
                   {/* Tactical Action Deck Directly Under Scene */}
-                  <div className="border-t border-amber-500/20 bg-[#0d0c13]/95 p-4 space-y-3">
-                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+                  <div className="border-t border-amber-500/20 bg-[#0d0c13]/95 p-3.5 sm:p-4 space-y-3">
+                    {/* Passive Activity Focus Selector (Driven by +1m/+3m/+6m/+1y) */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-display uppercase tracking-wider text-amber-400/90">
+                          Active Focus (Advances on Time-Skip)
+                        </span>
+                        <span className="font-mono-game text-[#a99f8c]">
+                          Activities: {gameState.mortalWorld.activitiesRemaining ?? 2}/2
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                        {(
+                          [
+                            ['martial_tempering', '⚔ Martial'],
+                            ['estate_stewardship', '🪙 Estate'],
+                            ['quiet_contemplation', '✦ Meditate'],
+                          ] as [ActiveFocusId, string][]
+                        ).map(([fid, label]) => {
+                          const active = (gameState.mortalWorld.activeFocus ?? 'martial_tempering') === fid;
+                          return (
+                            <button
+                              key={fid}
+                              type="button"
+                              onClick={() => setGameState((s) => setActiveFocus(s, fid))}
+                              className={`min-h-[38px] rounded-lg font-display font-semibold transition ${
+                                active
+                                  ? 'btn-gilded text-[#120d05]'
+                                  : 'btn-stone text-[#c7bda9]'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Major Activities (Limited to 2/Year — Refreshed by Time-Skipping) */}
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-xs">
                       <button
                         type="button"
-                        disabled={gameState.character.realm > 0 || Boolean(gameState.mortalWorld.activeCrisis)}
-                        onClick={() => setGameState((s) => trainMortalMartialArts(s))}
-                        className="btn-stone rounded-xl p-3 text-left disabled:opacity-35"
+                        disabled={
+                          (gameState.mortalWorld.activitiesRemaining ?? 2) <= 0 ||
+                          Boolean(gameState.mortalWorld.activeCrisis)
+                        }
+                        onClick={() => {
+                          const isTrial = Boolean(gameState.mortalWorld.rankTrialPending);
+                          const enemyName = isTrial
+                            ? `Rank ${gameState.character.mortalRank + 1} Trial: Alpha Frontier Beast`
+                            : 'Frontier Direwolf Pack';
+                          setActiveHuntEnemy(enemyName);
+                          setActiveTab('duel');
+                        }}
+                        className={`rounded-xl p-3 text-left disabled:opacity-35 ${
+                          gameState.mortalWorld.rankTrialPending
+                            ? 'btn-gilded animate-aether'
+                            : 'btn-stone'
+                        }`}
                       >
-                        <p className="font-display text-xs font-bold text-amber-200">⚔ Train Martial Arts</p>
-                        <p className="mt-0.5 text-[11px] text-[#a99f8c]">+Mastery &amp; Destiny Resonance</p>
+                        <p className="font-display text-xs font-bold">
+                          {gameState.mortalWorld.rankTrialPending
+                            ? '⚔ Combat Breakthrough Trial!'
+                            : '🐺 Hunt Frontier Monster'}
+                        </p>
+                        <p className="mt-0.5 text-[11px] opacity-80">
+                          {gameState.mortalWorld.rankTrialPending
+                            ? 'Slay foe in Duel Arena to rank up'
+                            : '1 Charge · Combat Insight & Loot'}
+                        </p>
                       </button>
 
                       <button
                         type="button"
-                        disabled={Boolean(gameState.mortalWorld.activeCrisis)}
+                        disabled={
+                          (gameState.mortalWorld.activitiesRemaining ?? 2) <= 0 ||
+                          Boolean(gameState.mortalWorld.activeCrisis)
+                        }
                         onClick={() => setGameState((s) => launchFrontierExpedition(s))}
                         className="btn-stone rounded-xl p-3 text-left disabled:opacity-35"
                       >
                         <p className="font-display text-xs font-bold text-amber-200">🧭 Frontier Expedition</p>
-                        <p className="mt-0.5 text-[11px] text-[#a99f8c]">Seek Gold &amp; Catalysts (+1y)</p>
+                        <p className="mt-0.5 text-[11px] text-[#a99f8c]">1 Charge · Gold &amp; Catalysts</p>
                       </button>
 
                       {!livingSpouse ? (
@@ -1108,25 +1187,32 @@ export default function App() {
                       )}
                     </div>
 
-                    {/* Regent Preset & Alignment Strip */}
+                    {/* Regent Preset (Realm 1+ only — Progressive Disclosure) & Derived Alignment Strip */}
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/15 pt-2.5 text-[11px]">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[#8e8473] uppercase tracking-wider font-display">Regent:</span>
-                        {Object.values(REGENT_PRESETS).map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => setGameState((s) => setRegentPreset(s, p.id as RegentPresetId))}
-                            className={`rounded px-2 py-0.5 transition ${
-                              gameState.regentPreset === p.id
-                                ? 'border border-amber-400/70 bg-amber-500/15 text-amber-200'
-                                : 'text-[#9b917f] hover:text-amber-100'
-                            }`}
-                          >
-                            {p.label}
-                          </button>
-                        ))}
-                      </div>
+                      {gameState.character.realm > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[#8e8473] uppercase tracking-wider font-display">Regent:</span>
+                          {Object.values(REGENT_PRESETS).map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              title={p.description}
+                              onClick={() => setGameState((s) => setRegentPreset(s, p.id as RegentPresetId))}
+                              className={`rounded px-2 py-0.5 transition ${
+                                gameState.regentPreset === p.id
+                                  ? 'border border-amber-400/70 bg-amber-500/15 text-amber-200'
+                                  : 'text-[#9b917f] hover:text-amber-100'
+                              }`}
+                            >
+                              {p.label}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-[#8e8473] italic">
+                          Regent automation unlocks at Realm 1
+                        </span>
+                      )}
 
                       <div
                         className="flex items-center gap-1.5"

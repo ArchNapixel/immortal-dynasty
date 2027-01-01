@@ -20,6 +20,7 @@ import {
   resolveDesignatedHeirId,
 } from './mortal.ts';
 import { createRng, type SeededRng } from './prng.ts';
+import { getMortalRankStats } from './realms.ts';
 import {
   CHRONICLE_MAX_ENTRIES,
   type ChronicleCategory,
@@ -335,13 +336,71 @@ export function executeCalendarLeap(
     nextAether = serializeBigNum(accumulateQi(cur, effectiveRate, appliedYears));
   }
 
-  // Closed-form treasury & prestige integration
+  // Closed-form treasury, prestige & Active Focus passive progression
+  const focus = state.mortalWorld.activeFocus ?? 'martial_tempering';
+  const estateFocusBonus = focus === 'estate_stewardship' ? 1.6 : 1.0;
   const passiveGold = Math.round(
-    (state.mortalWorld.estates * 22 + 10) * preset.goldMult * appliedYears,
+    (state.mortalWorld.estates * 22 + 10) * preset.goldMult * estateFocusBonus * appliedYears,
   );
   const eventGold =
     Math.min(500_000, poisson.goodFortunes * 18) - Math.min(250_000, poisson.misfortunes * 12);
   const nextGold = Math.max(0, state.mortalWorld.gold + passiveGold + eventGold);
+
+  // Passive Martial Tempering / Contemplation ticks driven strictly by elapsed calendar time
+  let nextMortalRank = state.character.mortalRank;
+  let nextMartialProgress = state.mortalWorld.martialProgress;
+  let nextRankTrialPending = state.mortalWorld.rankTrialPending ?? false;
+  let nextResonance = state.mortalWorld.aetherResonance;
+  let nextCatalyst = state.mortalWorld.catalystUnlocked;
+  let nextMaxLifespanStr = state.character.maxLifespanYears;
+  let focusChronicleNote: string | null = null;
+
+  if (state.character.realm === 0) {
+    if (focus === 'martial_tempering' && !nextRankTrialPending && nextMortalRank < 5) {
+      // Realistic multi-year pacing: Rank 1 ~2.5y, Rank 2 ~4y, Rank 3 ~6y, Rank 4 ~10y
+      const yearlyRateByRank = [0, 40, 25, 16, 10, 0];
+      const relicBonus =
+        state.originRelic === 'archmaster_ring' || state.originRelic === 'rune_tablet' ? 1.2 : 1.0;
+      const gained = Math.round(
+        (yearlyRateByRank[nextMortalRank] ?? 15) * relicBonus * appliedYears,
+      );
+      nextMartialProgress = Math.min(100, nextMartialProgress + gained);
+      nextResonance = Math.min(100, nextResonance + Math.round(4 * appliedYears));
+
+      if (nextMartialProgress >= 100) {
+        if (nextMortalRank === 1) {
+          nextMortalRank = 2;
+          nextMartialProgress = 0;
+          nextMaxLifespanStr = serializeBigNum(getMortalRankStats(2).maxLifespanYears);
+          focusChronicleNote = `Years of disciplined tempering elevated ${state.character.name} to Mortal — Footman!`;
+        } else {
+          nextRankTrialPending = true;
+          focusChronicleNote = `BOTTLENECK REACHED (100% Mastery): Defeat a Frontier Beast or Martial Rival in Combat to break through to ${getMortalRankStats(nextMortalRank + 1).subRealmLabel}!`;
+        }
+      }
+    } else if (focus === 'quiet_contemplation') {
+      nextResonance = Math.min(100, nextResonance + Math.round(9 * appliedYears));
+    }
+
+    if (!nextCatalyst && nextResonance >= 100) {
+      nextCatalyst = 'fated_treasure';
+      focusChronicleNote =
+        focusChronicleNote ??
+        `DESTINY CATALYST: Sustained Aether Resonance unlocked Fated Treasure Awakening!`;
+    }
+  }
+
+  // Refresh Major Activity charges as calendar time advances (max 2 per year; +1 per 6 months)
+  const prevHalfYears = Math.floor((state.worldYear * 365 + (state.worldDay - 1)) / 182);
+  const nextExactYear = state.worldYear + (state.worldDay - 1) / 365 + appliedYears;
+  const nextWorldYear = Math.floor(nextExactYear);
+  const nextWorldDay = Math.max(1, Math.min(365, Math.floor((nextExactYear - nextWorldYear) * 365) + 1));
+  const nextHalfYears = Math.floor((nextWorldYear * 365 + (nextWorldDay - 1)) / 182);
+  const activityRefill = Math.max(0, nextHalfYears - prevHalfYears);
+  const nextActivitiesRemaining = Math.min(
+    2,
+    (state.mortalWorld.activitiesRemaining ?? 2) + activityRefill,
+  );
 
   // Unattended Drift accumulation (longer leaps compound drift; short leaps decay drift)
   const rawDriftDelta =
@@ -350,10 +409,11 @@ export function executeCalendarLeap(
       : -Math.min(state.unattendedDrift, Math.round(appliedYears * 4));
   const nextDrift = Math.max(0, Math.min(100, state.unattendedDrift + rawDriftDelta));
 
-  // Will-Heart gentle recovery (halved by Soul Scar)
+  // Will-Heart gentle recovery (boosted by Quiet Contemplation, halved by Soul Scar)
   const soulScar = state.afflictions.some((a) => a.id === 'soul_scar');
+  const contemplationWillBonus = focus === 'quiet_contemplation' ? 6 : 0;
   const willDelta =
-    Math.min(25, Math.round(appliedYears * (soulScar ? 0.5 : 1.2))) +
+    Math.min(25, Math.round(appliedYears * ((soulScar ? 0.5 : 1.2) + contemplationWillBonus))) +
     Math.min(10, poisson.enlightenments * 2) -
     Math.min(15, poisson.misfortunes);
   const nextWill = Math.max(0, Math.min(100, state.character.willHeart + willDelta));
@@ -361,11 +421,7 @@ export function executeCalendarLeap(
   // Aging (frozen if Stasis Coffin is active)
   const ageDelta = state.stasisActive ? 0 : appliedYears;
   const nextAge = Number((state.character.ageYears + ageDelta).toFixed(4));
-  const maxLifespanNum = toNumber(parseBigNum(state.character.maxLifespanYears));
-
-  const nextExactYear = state.worldYear + (state.worldDay - 1) / 365 + appliedYears;
-  const nextWorldYear = Math.floor(nextExactYear);
-  const nextWorldDay = Math.max(1, Math.min(365, Math.floor((nextExactYear - nextWorldYear) * 365) + 1));
+  const maxLifespanNum = toNumber(parseBigNum(nextMaxLifespanStr));
 
   // Age family members in O(family.length)
   let chronicle = state.chronicle;
@@ -403,6 +459,10 @@ export function executeCalendarLeap(
     );
   }
 
+  if (focusChronicleNote) {
+    chronicle = appendChronicle(chronicle, nextWorldYear, 'breakthrough', focusChronicleNote);
+  }
+
   let crisisTriggered: MortalCrisis | null = null;
   if (interruptedByCrisis) {
     crisisTriggered = buildInterruptCrisis(state, nextWorldYear, rng);
@@ -413,10 +473,13 @@ export function executeCalendarLeap(
     rngState: rng.getState(),
     worldYear: nextWorldYear,
     worldDay: nextWorldDay,
+    peakMortalRank: Math.max(state.peakMortalRank, nextMortalRank),
     unattendedDrift: nextDrift,
     character: {
       ...state.character,
       ageYears: nextAge,
+      mortalRank: nextMortalRank,
+      maxLifespanYears: nextMaxLifespanStr,
       currentAether: nextAether,
       willHeart: nextWill,
       designatedHeirId: nextHeirId,
@@ -425,6 +488,14 @@ export function executeCalendarLeap(
     mortalWorld: {
       ...state.mortalWorld,
       gold: nextGold,
+      mortalPrestige:
+        state.mortalWorld.mortalPrestige +
+        (focus === 'estate_stewardship' ? Math.round(3 * appliedYears) : 0),
+      martialProgress: nextMartialProgress,
+      rankTrialPending: nextRankTrialPending,
+      activitiesRemaining: nextActivitiesRemaining,
+      aetherResonance: nextResonance,
+      catalystUnlocked: nextCatalyst,
       activeCrisis: crisisTriggered ?? state.mortalWorld.activeCrisis,
     },
     chronicle,
