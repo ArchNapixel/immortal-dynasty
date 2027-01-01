@@ -458,7 +458,12 @@ export function createInitialGameState(options: NewGameOptions = {}): GameState 
   const storyteller = options.storyteller ?? 'balanced';
   const regentPreset = options.regentPreset ?? 'turtle_ascend';
   const alignment: AlignmentPathId =
-    options.alignment ?? (originRelic === 'slaughter_banner' ? 'dark' : 'righteous');
+    options.alignment ??
+    (originRelic === 'slaughter_banner'
+      ? 'dark'
+      : originRelic === 'true_mortal'
+        ? 'righteous'
+        : 'unorthodox');
   const dynastyName = options.dynastyName?.trim() || 'House Valen';
   const founderName = options.founderName?.trim() || 'Caelum Valen';
   const slotName = options.slotName?.trim() || `${dynastyName} Chronicle`;

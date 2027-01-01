@@ -14,6 +14,7 @@ import {
   getMortalRankStats,
   getStageStats,
 } from './realms.ts';
+import { deriveAlignmentFromActions } from './will.ts';
 import {
   CHRONICLE_MAX_ENTRIES,
   type CharacterSaveState,
@@ -874,6 +875,7 @@ export function attemptAwakeningPathway(
     narrative: string,
   ): GameState => {
     const stage = getStageStats(1, 1, foundation);
+    const nextKarma = Math.max(0, base.character.bloodKarma + karmaDelta);
     const nextChar: CharacterSaveState = {
       ...base.character,
       ageYears: base.character.ageYears + ageBurnYears,
@@ -885,12 +887,13 @@ export function attemptAwakeningPathway(
       currentAether: '0',
       aetherRatePerYear: serializeBigNum(bn(1200)),
       willHeart: Math.max(0, Math.min(100, base.character.willHeart + willDelta)),
-      bloodKarma: Math.max(0, base.character.bloodKarma + karmaDelta),
+      bloodKarma: nextKarma,
     };
 
     return {
       ...base,
       era: getEraForRealm(1).id,
+      alignment: deriveAlignmentFromActions(nextChar.heavenlyMerit, nextChar.bloodKarma),
       peakRealm: Math.max(base.peakRealm, 1),
       peakSubRealm: Math.max(base.peakSubRealm, 1),
       character: nextChar,
@@ -1238,9 +1241,11 @@ export function resolveMortalCrisis(state: GameState, choiceId: string): GameSta
 
   if (crisis.kind === 'famine') {
     if (choiceId === 'relief' && next.mortalWorld.gold >= 40) {
+      const nextMerit = next.character.heavenlyMerit + 10;
       return {
         ...next,
-        character: { ...next.character, heavenlyMerit: next.character.heavenlyMerit + 10 },
+        alignment: deriveAlignmentFromActions(nextMerit, next.character.bloodKarma),
+        character: { ...next.character, heavenlyMerit: nextMerit },
         mortalWorld: {
           ...next.mortalWorld,
           gold: next.mortalWorld.gold - 40,

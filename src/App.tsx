@@ -55,14 +55,12 @@ import {
   saveToIndexedDB,
 } from './engine/state.ts';
 import {
-  type AlignmentPathId,
   type LifespanGambitId,
   type TribulationTacticId,
   attemptBreakthrough,
   isLifespanCritical,
   meditateWillHeart,
   purgeAffliction,
-  setAlignmentPath,
   triggerLifespanGambit,
 } from './engine/will.ts';
 import { CosmicEndgame } from './ui/CosmicEndgame.tsx';
@@ -1130,22 +1128,25 @@ export default function App() {
                         ))}
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div
+                        className="flex items-center gap-1.5"
+                        title="Automatically tagged by your deeds, techniques, Heavenly Merit, and Blood Karma"
+                      >
                         <span className="text-[#8e8473] uppercase tracking-wider font-display">Path:</span>
-                        {(['righteous', 'unorthodox', 'dark'] as AlignmentPathId[]).map((al) => (
-                          <button
-                            key={al}
-                            type="button"
-                            onClick={() => setGameState((s) => setAlignmentPath(s, al))}
-                            className={`rounded px-2 py-0.5 capitalize transition ${
-                              gameState.alignment === al
-                                ? 'border border-amber-400/70 bg-amber-500/15 text-amber-200'
-                                : 'text-[#9b917f] hover:text-amber-100'
-                            }`}
-                          >
-                            {al}
-                          </button>
-                        ))}
+                        <span
+                          className={`rounded border px-2 py-0.5 capitalize font-semibold ${
+                            gameState.alignment === 'dark'
+                              ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
+                              : gameState.alignment === 'righteous'
+                                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
+                                : 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                          }`}
+                        >
+                          {gameState.alignment}
+                        </span>
+                        <span className="font-mono-game text-[10px] text-[#8e8473]">
+                          (Merit {gameState.character.heavenlyMerit} / Karma {gameState.character.bloodKarma})
+                        </span>
                       </div>
                     </div>
                   </div>

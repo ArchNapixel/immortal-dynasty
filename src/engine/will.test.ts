@@ -5,21 +5,29 @@ import { createInitialGameState } from './state.ts';
 import {
   addAffliction,
   attemptBreakthrough,
+  deriveAlignmentFromActions,
   isLifespanCritical,
   meditateWillHeart,
   purgeAffliction,
-  setAlignmentPath,
+  syncAlignment,
   triggerLifespanGambit,
 } from './will.ts';
 
 describe('will.ts — Phase 3 Will-Heart, Foundation Grades, Tribulation Sacrifices & Lifespan Gambits', () => {
-  it('supports alignment switching, meditation, and purging Non-Lethal Scars', () => {
+  it('organically derives alignment from actions/karma, supports meditation, and purges Non-Lethal Scars', () => {
     let state = createInitialGameState({
       seed: 'will-test-seed',
       founderOrigin: 'minor_order',
     });
 
-    state = setAlignmentPath(state, 'dark');
+    expect(deriveAlignmentFromActions(30, 0)).toBe('righteous');
+    expect(deriveAlignmentFromActions(0, 40)).toBe('dark');
+    expect(deriveAlignmentFromActions(20, 20)).toBe('unorthodox');
+
+    state = syncAlignment({
+      ...state,
+      character: { ...state.character, bloodKarma: 45, heavenlyMerit: 0 },
+    });
     expect(state.alignment).toBe('dark');
 
     state = {

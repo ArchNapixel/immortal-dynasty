@@ -123,16 +123,40 @@ export function addAffliction(
   return [...existing, { ...tpl, severity: 1 }];
 }
 
-export function setAlignmentPath(state: GameState, alignment: AlignmentPathId): GameState {
-  if (state.alignment === alignment) return state;
+/**
+ * Organically derives a character's Alignment Path from their actual deeds,
+ * techniques, and Karma/Merit ledger rather than a manual toggle.
+ * - Dark: High Blood Karma from forbidden grafting, slaughter banners, or rival rods.
+ * - Righteous: High Heavenly Merit with low Blood Karma.
+ * - Unorthodox: Pragmatic middle ground or mixed merit & blood karma.
+ */
+export function deriveAlignmentFromActions(
+  heavenlyMerit: number,
+  bloodKarma: number,
+): AlignmentPathId {
+  if (bloodKarma >= 25 && bloodKarma >= heavenlyMerit + 15) {
+    return 'dark';
+  }
+  if (heavenlyMerit >= 15 && bloodKarma < 15) {
+    return 'righteous';
+  }
+  return 'unorthodox';
+}
+
+export function syncAlignment(state: GameState): GameState {
+  const derived = deriveAlignmentFromActions(
+    state.character.heavenlyMerit,
+    state.character.bloodKarma,
+  );
+  if (derived === state.alignment) return state;
   return {
     ...state,
-    alignment,
+    alignment: derived,
     chronicle: appendChronicle(
       state.chronicle,
       state.worldYear,
       'milestone',
-      `${state.character.name} aligned ${state.dynastyName} with the ${alignment.toUpperCase()} Path.`,
+      `THE WORLD TAKES NOTE: Through deeds and chosen techniques, ${state.character.name} is now branded on the ${derived.toUpperCase()} Path.`,
     ),
   };
 }
@@ -450,7 +474,7 @@ export function attemptBreakthrough(
             : 'Law of Myriad Elixirs'
         : null);
 
-    const nextState: GameState = {
+    const nextState: GameState = syncAlignment({
       ...state,
       rngState: rng.getState(),
       era: getEraForRealm(nextCoords.realm).id,
@@ -479,7 +503,7 @@ export function attemptBreakthrough(
         'breakthrough',
         `BREAKTHROUGH: ${state.character.name} ascended to ${nextStage.displayName} [${FOUNDATION_GRADES[chosenFoundation].label}]${tacticNote}!`,
       ),
-    };
+    });
 
     return {
       state: nextState,
