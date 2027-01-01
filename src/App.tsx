@@ -66,7 +66,9 @@ import {
   triggerLifespanGambit,
 } from './engine/will.ts';
 
-type ActiveTab = 'chronicle' | 'explorer';
+import { DuelArena } from './ui/DuelArena.tsx';
+
+type ActiveTab = 'chronicle' | 'duel' | 'explorer';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('chronicle');
@@ -256,9 +258,9 @@ export default function App() {
       <header className="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-3">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-400">
-              Immortal Dynasty · Phase 3
-            </p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-400">
+                Immortal Dynasty · Phase 4
+              </p>
             <h1 className="text-lg font-bold tracking-tight text-slate-50">
               {gameState.dynastyName}
               <span className="ml-2 font-mono text-xs font-normal text-slate-400">
@@ -278,6 +280,20 @@ export default function App() {
               }`}
             >
               Chronicle
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowSetup(false);
+                setActiveTab('duel');
+              }}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                activeTab === 'duel'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              Personal Duel
             </button>
             <button
               type="button"
@@ -442,6 +458,10 @@ export default function App() {
               </button>
             </div>
           </div>
+        </main>
+      ) : activeTab === 'duel' ? (
+        <main className="mx-auto max-w-6xl px-5 py-6">
+          <DuelArena gameState={gameState} />
         </main>
       ) : activeTab === 'explorer' ? (
         <main className="mx-auto max-w-5xl px-5 py-6">
