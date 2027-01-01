@@ -993,7 +993,7 @@ export function rollAgeLifeEvent(age: number, worldYear: number, rng: SeededRng)
  */
 export function performLifeActivity(
   state: GameState,
-  activityId: 'study_scrolls' | 'village_chores' | 'order_duties' | 'order_promotion',
+  activityId: 'study_scrolls' | 'village_chores' | 'order_duties' | 'scripture_hall' | 'order_promotion',
 ): { state: GameState; message: string } {
   if (state.gameOver) return { state, message: 'Dynasty has fallen.' };
   if ((state.mortalWorld.activitiesRemaining ?? 0) <= 0 && activityId !== 'order_promotion') {
@@ -1004,6 +1004,34 @@ export function performLifeActivity(
     activityId === 'order_promotion'
       ? state.mortalWorld.activitiesRemaining
       : Math.max(0, state.mortalWorld.activitiesRemaining - 1);
+
+  if (activityId === 'scripture_hall') {
+    const curAether = parseBigNum(state.character.currentAether);
+    const rate = parseBigNum(state.character.aetherRatePerYear);
+    const bonusAether = accumulateQi(curAether, rate, 0.4);
+    return {
+      state: {
+        ...state,
+        character: {
+          ...state.character,
+          currentAether: serializeBigNum(bonusAether),
+          willHeart: Math.min(100, state.character.willHeart + 8),
+        },
+        mortalWorld: {
+          ...state.mortalWorld,
+          activitiesRemaining: nextCharges,
+          orderContribution: (state.mortalWorld.orderContribution ?? 0) + 12,
+        },
+        chronicle: appendChronicle(
+          state.chronicle,
+          state.worldYear,
+          'milestone',
+          `Age ${Math.floor(state.character.ageYears)}: Studied in the ${state.mortalWorld.orderName ?? 'Order'} Scripture Hall (+Aether, +8 Will-Heart, +12 Contrib).`,
+        ),
+      },
+      message: 'Studied in the Scripture Hall (+Aether, +8 Will, +12 Contrib).',
+    };
+  }
 
   if (activityId === 'study_scrolls') {
     return {

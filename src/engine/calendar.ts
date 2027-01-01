@@ -505,6 +505,16 @@ export function executeCalendarLeap(
     pendingEvent = rollAgeLifeEvent(nextAge, nextWorldYear, rng);
   }
 
+  // Passive Order Contribution if serving inside an Order under Order Chores focus
+  const inOrder =
+    state.mortalWorld.orderRank !== 'none' && state.mortalWorld.orderRank !== 'rogue_cultivator';
+  const orderContribGain =
+    inOrder && (focus === 'estate_stewardship' || focus === 'help_family')
+      ? Math.round(28 * appliedYears)
+      : inOrder
+        ? Math.round(8 * appliedYears)
+        : 0;
+
   let nextState: GameState = {
     ...state,
     rngState: rng.getState(),
@@ -528,6 +538,7 @@ export function executeCalendarLeap(
       mortalPrestige:
         state.mortalWorld.mortalPrestige +
         (focus === 'estate_stewardship' ? Math.round(3 * appliedYears) : 0),
+      orderContribution: (state.mortalWorld.orderContribution ?? 0) + orderContribGain,
       martialProgress: nextMartialProgress,
       rankTrialPending: nextRankTrialPending,
       activitiesRemaining: nextActivitiesRemaining,

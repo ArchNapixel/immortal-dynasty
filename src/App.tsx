@@ -1084,54 +1084,133 @@ export default function App() {
 
                   {/* Tactical Action Deck Directly Under Scene */}
                   <div className="border-t border-amber-500/20 bg-[#0d0c13]/95 p-3.5 sm:p-4 space-y-3">
-                    {/* Passive Activity Focus Selector — Tailored to Age (Hidden < Age 6, Childhood 6-12, Youth/Adult 13+) */}
-                    {Math.floor(gameState.character.ageYears) >= 6 && (
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-display uppercase tracking-wider text-amber-400/90">
-                            {Math.floor(gameState.character.ageYears) < 13
-                              ? 'Childhood Focus (Advances on Time-Skip)'
-                              : 'Active Focus (Advances on Time-Skip)'}
-                          </span>
-                          <span className="font-mono-game text-[#a99f8c]">
-                            Activities: {gameState.mortalWorld.activitiesRemaining ?? 2}/2
-                          </span>
+                    {/* Passive Activity Focus Selector — Tailored to Order/Sect Membership OR Age */}
+                    {(gameState.mortalWorld.orderRank !== 'none' || Math.floor(gameState.character.ageYears) >= 6) && (() => {
+                      const inOrder =
+                        gameState.mortalWorld.orderRank !== 'none' &&
+                        gameState.mortalWorld.orderRank !== 'rogue_cultivator';
+                      const isMortalChildStage = !inOrder && gameState.character.realm === 0 && Math.floor(gameState.character.ageYears) < 13;
+                      const focusOptions: [ActiveFocusId, string][] = inOrder
+                        ? [
+                            ['martial_tempering', '✦ Cultivate Aether'],
+                            ['estate_stewardship', '🌿 Order Chores'],
+                            ['quiet_contemplation', '📖 Study Tomes'],
+                          ]
+                        : isMortalChildStage
+                          ? [
+                              ['play_explore', '🏃 Play & Explore'],
+                              ['study_letters', '📖 Study Scrolls'],
+                              ['help_family', '🌾 Help Family'],
+                            ]
+                          : [
+                              ['martial_tempering', gameState.character.realm > 0 ? '✦ Cultivate' : '⚔ Martial'],
+                              ['estate_stewardship', '🪙 Estate'],
+                              ['quiet_contemplation', '✦ Meditate'],
+                            ];
+                      return (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-display uppercase tracking-wider text-amber-400/90">
+                              {inOrder
+                                ? `${gameState.mortalWorld.orderName ?? 'Order'} Focus (Advances on Time-Skip)`
+                                : isMortalChildStage
+                                  ? 'Childhood Focus (Advances on Time-Skip)'
+                                  : 'Active Focus (Advances on Time-Skip)'}
+                            </span>
+                            <span className="font-mono-game text-[#a99f8c]">
+                              Activities: {gameState.mortalWorld.activitiesRemaining ?? 2}/2
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                            {focusOptions.map(([fid, label]) => {
+                              const active = (gameState.mortalWorld.activeFocus ?? focusOptions[0]![0]) === fid;
+                              return (
+                                <button
+                                  key={fid}
+                                  type="button"
+                                  onClick={() => setGameState((s) => setActiveFocus(s, fid))}
+                                  className={`min-h-[38px] rounded-lg font-display font-semibold transition ${
+                                    active
+                                      ? 'btn-gilded text-[#120d05]'
+                                      : 'btn-stone text-[#c7bda9]'
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
-                        <div className="grid grid-cols-3 gap-1.5 text-[11px]">
-                          {(Math.floor(gameState.character.ageYears) < 13
-                            ? ([
-                                ['play_explore', '🏃 Play & Explore'],
-                                ['study_letters', '📖 Study Scrolls'],
-                                ['help_family', '🌾 Help Family'],
-                              ] as [ActiveFocusId, string][])
-                            : ([
-                                ['martial_tempering', gameState.character.realm > 0 ? '✦ Cultivate' : '⚔ Martial'],
-                                ['estate_stewardship', '🪙 Estate'],
-                                ['quiet_contemplation', '✦ Meditate'],
-                              ] as [ActiveFocusId, string][])
-                          ).map(([fid, label]) => {
-                            const active = (gameState.mortalWorld.activeFocus ?? 'play_explore') === fid;
-                            return (
-                              <button
-                                key={fid}
-                                type="button"
-                                onClick={() => setGameState((s) => setActiveFocus(s, fid))}
-                                className={`min-h-[38px] rounded-lg font-display font-semibold transition ${
-                                  active
-                                    ? 'btn-gilded text-[#120d05]'
-                                    : 'btn-stone text-[#c7bda9]'
-                                }`}
-                              >
-                                {label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
+                      );
+                    })()}
 
-                    {/* Major Activities (Age-Gated BitLife Style — 2/Year, Refreshed by Time-Skipping) */}
-                    {Math.floor(gameState.character.ageYears) < 6 ? (
+                    {/* Major Activities — Order/Sect Deck takes priority once you join a Sect! */}
+                    {gameState.mortalWorld.orderRank !== 'none' &&
+                    gameState.mortalWorld.orderRank !== 'rogue_cultivator' ? (
+                      <div className="grid gap-2 grid-cols-2 text-xs">
+                        <button
+                          type="button"
+                          disabled={(gameState.mortalWorld.activitiesRemaining ?? 2) <= 0}
+                          onClick={() => {
+                            const res = performLifeActivity(gameState, 'order_duties');
+                            setGameState(res.state);
+                            setToast(res.message);
+                          }}
+                          className="btn-gilded rounded-xl p-3 text-left disabled:opacity-35"
+                        >
+                          <p className="font-display text-xs font-bold">
+                            🌿 {gameState.mortalWorld.orderRank === 'handyman' ? 'Handyman Herb Duties' : 'Order Missions'}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[#2a1d08]">
+                            1 Charge · +Contrib ({gameState.mortalWorld.orderContribution ?? 0}) &amp; +25g
+                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={(gameState.mortalWorld.activitiesRemaining ?? 2) <= 0}
+                          onClick={() => {
+                            const res = performLifeActivity(gameState, 'scripture_hall');
+                            setGameState(res.state);
+                            setToast(res.message);
+                          }}
+                          className="btn-stone rounded-xl p-3 text-left disabled:opacity-35"
+                        >
+                          <p className="font-display text-xs font-bold text-indigo-200">📖 Scripture Hall</p>
+                          <p className="mt-0.5 text-[11px] text-[#a99f8c]">1 Charge · +Aether &amp; +Will</p>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={(gameState.mortalWorld.activitiesRemaining ?? 2) <= 0}
+                          onClick={() => {
+                            setActiveHuntEnemy(`${gameState.mortalWorld.orderName ?? 'Order'} Fellow Disciple`);
+                            setActiveTab('duel');
+                          }}
+                          className="btn-stone rounded-xl p-3 text-left disabled:opacity-35"
+                        >
+                          <p className="font-display text-xs font-bold text-amber-200">⚔ Spar Fellow Disciple</p>
+                          <p className="mt-0.5 text-[11px] text-[#a99f8c]">1 Charge · Duel Arena Bout</p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = performLifeActivity(gameState, 'order_promotion');
+                            setGameState(res.state);
+                            setToast(res.message);
+                          }}
+                          className="btn-stone rounded-xl p-3 text-left"
+                        >
+                          <p className="font-display text-xs font-bold text-emerald-200">
+                            ⬆ Rank Promotion Trial
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[#a99f8c]">
+                            Current: {gameState.mortalWorld.orderRank.replace('_', ' ')} ({gameState.mortalWorld.orderContribution ?? 0} Contrib)
+                          </p>
+                        </button>
+                      </div>
+                    ) : Math.floor(gameState.character.ageYears) < 6 ? (
                       <div className="game-inset rounded-xl p-3 text-center space-y-1">
                         <p className="font-display text-xs font-bold text-amber-200">
                           🌱 Early Childhood (Age {Math.floor(gameState.character.ageYears)} / 6)
@@ -1223,44 +1302,18 @@ export default function App() {
                         </p>
                       </button>
 
-                      {gameState.mortalWorld.orderRank !== 'none' &&
-                      gameState.mortalWorld.orderRank !== 'rogue_cultivator' ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const res = performLifeActivity(gameState, 'order_promotion');
-                            if (res.message.startsWith('Requires')) {
-                              const duty = performLifeActivity(gameState, 'order_duties');
-                              setGameState(duty.state);
-                              setToast(`${duty.message} (${res.message})`);
-                            } else {
-                              setGameState(res.state);
-                              setToast(res.message);
-                            }
-                          }}
-                          className="btn-stone rounded-xl p-3 text-left"
-                        >
-                          <p className="font-display text-xs font-bold text-indigo-200">
-                            🏛 Order Climb ({gameState.mortalWorld.orderContribution ?? 0})
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[#a99f8c]">
-                            Duties / Promote from {gameState.mortalWorld.orderRank.replace('_', ' ')}
-                          </p>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={
-                            (gameState.mortalWorld.activitiesRemaining ?? 2) <= 0 ||
-                            Boolean(gameState.mortalWorld.activeCrisis)
-                          }
-                          onClick={() => setGameState((s) => launchFrontierExpedition(s))}
-                          className="btn-stone rounded-xl p-3 text-left disabled:opacity-35"
-                        >
-                          <p className="font-display text-xs font-bold text-amber-200">🧭 Frontier Expedition</p>
-                          <p className="mt-0.5 text-[11px] text-[#a99f8c]">1 Charge · Gold &amp; Catalysts</p>
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        disabled={
+                          (gameState.mortalWorld.activitiesRemaining ?? 2) <= 0 ||
+                          Boolean(gameState.mortalWorld.activeCrisis)
+                        }
+                        onClick={() => setGameState((s) => launchFrontierExpedition(s))}
+                        className="btn-stone rounded-xl p-3 text-left disabled:opacity-35"
+                      >
+                        <p className="font-display text-xs font-bold text-amber-200">🧭 Frontier Expedition</p>
+                        <p className="mt-0.5 text-[11px] text-[#a99f8c]">1 Charge · Gold &amp; Catalysts</p>
+                      </button>
 
                       {Math.floor(gameState.character.ageYears) >= 18 && !livingSpouse ? (
                         <>
@@ -1302,9 +1355,11 @@ export default function App() {
                     </div>
                     )}
 
-                    {/* Regent Preset (Realm 1+ only — Progressive Disclosure) & Derived Alignment Strip */}
+                    {/* Regent Preset (Only when leading your own Citadel/House — hidden for Handyman/Outer Disciples) */}
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/15 pt-2.5 text-[11px]">
-                      {gameState.character.realm > 0 ? (
+                      {gameState.character.realm > 0 &&
+                      gameState.mortalWorld.orderRank !== 'handyman' &&
+                      gameState.mortalWorld.orderRank !== 'outer_disciple' ? (
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="text-[#8e8473] uppercase tracking-wider font-display">Regent:</span>
                           {Object.values(REGENT_PRESETS).map((p) => (
@@ -1325,7 +1380,10 @@ export default function App() {
                         </div>
                       ) : (
                         <span className="text-[11px] text-[#8e8473] italic">
-                          Regent automation unlocks at Realm 1
+                          {gameState.mortalWorld.orderRank === 'handyman' ||
+                          gameState.mortalWorld.orderRank === 'outer_disciple'
+                            ? `${gameState.mortalWorld.orderName ?? 'Order'} · ${gameState.mortalWorld.orderRank.replace('_', ' ')} (Contrib: ${gameState.mortalWorld.orderContribution ?? 0})`
+                            : 'Regent automation unlocks when leading a Citadel'}
                         </span>
                       )}
 
