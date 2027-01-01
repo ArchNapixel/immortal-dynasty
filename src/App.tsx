@@ -66,10 +66,11 @@ import {
   triggerLifespanGambit,
 } from './engine/will.ts';
 
+import { CraftingHall } from './ui/CraftingHall.tsx';
 import { DuelArena } from './ui/DuelArena.tsx';
 import { WarRoom } from './ui/WarRoom.tsx';
 
-type ActiveTab = 'chronicle' | 'duel' | 'war' | 'explorer';
+type ActiveTab = 'chronicle' | 'duel' | 'war' | 'crafting' | 'explorer';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('chronicle');
@@ -260,7 +261,7 @@ export default function App() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-3">
           <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-400">
-                Immortal Dynasty · Phase 5
+                Immortal Dynasty · Phase 6
               </p>
             <h1 className="text-lg font-bold tracking-tight text-slate-50">
               {gameState.dynastyName}
@@ -309,6 +310,20 @@ export default function App() {
               }`}
             >
               Citadel &amp; War
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowSetup(false);
+                setActiveTab('crafting');
+              }}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                activeTab === 'crafting'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              Crafting &amp; Archive
             </button>
             <button
               type="button"
@@ -481,6 +496,10 @@ export default function App() {
       ) : activeTab === 'war' ? (
         <main className="mx-auto max-w-7xl px-5 py-6">
           <WarRoom gameState={gameState} />
+        </main>
+      ) : activeTab === 'crafting' ? (
+        <main className="mx-auto max-w-7xl px-5 py-6">
+          <CraftingHall gameState={gameState} onUpdateState={setGameState} />
         </main>
       ) : activeTab === 'explorer' ? (
         <main className="mx-auto max-w-5xl px-5 py-6">

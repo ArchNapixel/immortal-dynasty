@@ -35,9 +35,13 @@ import {
   getMortalRankStats,
   getStageStats,
 } from './realms.ts';
+import type { RecipeMasteryRecord } from './alchemy.ts';
+import type { ForgedArtifact } from './forging.ts';
+import { type AscensionTome, STARTER_ARCHIVE_TOMES } from './manuals.ts';
+import type { LeylineVeinState, ProceduralRelic } from './treasures.ts';
 import type { Affliction, AlignmentPathId, TreasuredArtifact } from './will.ts';
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 export const SAVE_STRING_PREFIX = 'IDYN1:';
 export const CHRONICLE_MAX_ENTRIES = 250;
 
@@ -91,6 +95,16 @@ export interface CharacterSaveState {
   readonly designatedHeirId: string | null;
 }
 
+export interface CraftingArchiveState {
+  readonly leyline: LeylineVeinState;
+  readonly recipeMastery: readonly RecipeMasteryRecord[];
+  readonly forgedArtifacts: readonly ForgedArtifact[];
+  readonly archiveTomes: readonly AscensionTome[];
+  readonly relics: readonly ProceduralRelic[];
+  readonly lifespanElixirsUsed: number;
+  readonly orderContribution: number;
+}
+
 export interface GameState {
   readonly schemaVersion: number;
   readonly saveId: string;
@@ -125,6 +139,7 @@ export interface GameState {
   readonly family: readonly FamilyMember[];
   readonly ancestors: readonly AncestorMemorial[];
   readonly mortalWorld: MortalWorldState;
+  readonly crafting: CraftingArchiveState;
   readonly gameOver: boolean;
   readonly epitaph: DynastyEpitaph | null;
   readonly chronicle: readonly ChronicleEntry[];
@@ -189,6 +204,23 @@ const DEFAULT_STARTING_ARTIFACTS: readonly TreasuredArtifact[] = Object.freeze([
     bonusPercent: 28,
   },
 ]);
+
+export function createDefaultCraftingState(): CraftingArchiveState {
+  return {
+    leyline: {
+      veinElement: 'verdant',
+      crucibleElement: 'flame',
+      forgeElement: 'stone',
+      reservePct: 100,
+    },
+    recipeMastery: [],
+    forgedArtifacts: [],
+    archiveTomes: [...STARTER_ARCHIVE_TOMES],
+    relics: [],
+    lifespanElixirsUsed: 0,
+    orderContribution: 200,
+  };
+}
 
 /**
  * Built-in forward migration registry:
@@ -388,6 +420,28 @@ export const DEFAULT_MIGRATIONS: readonly SaveMigration[] = Object.freeze([
       };
     },
   },
+  {
+    fromVersion: 3,
+    toVersion: 4,
+    description: 'Add Phase 6 Fivefold Leylines, Alchemy Mastery, Forged Artifacts, Grand Archive & Relics',
+    migrate: (raw) => {
+      const existingLog = Array.isArray(raw.migrationLog)
+        ? raw.migrationLog.filter((item): item is string => typeof item === 'string')
+        : [];
+      return {
+        ...raw,
+        schemaVersion: 4,
+        crafting:
+          raw.crafting && typeof raw.crafting === 'object'
+            ? raw.crafting
+            : createDefaultCraftingState(),
+        migrationLog: [
+          ...existingLog,
+          'v3->v4: Added Phase 6 Fivefold Leylines, Alchemy Mastery, Forged Artifacts, Grand Archive & Relics',
+        ],
+      };
+    },
+  },
 ]);
 
 /**
@@ -470,6 +524,7 @@ export function createInitialGameState(options: NewGameOptions = {}): GameState 
     family: [],
     ancestors: [],
     mortalWorld: createInitialMortalWorld(founderOrigin),
+    crafting: createDefaultCraftingState(),
     gameOver: false,
     epitaph: null,
     chronicle: [

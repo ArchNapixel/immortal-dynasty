@@ -79,13 +79,13 @@ describe('state.ts — IndexedDB persistence & versioned save migration', () => 
     expect(secondLoad?.finalVersion).toBe(CURRENT_SCHEMA_VERSION);
   });
 
-  it('supports sequential multi-step forward migrations (v0 -> v1 -> v2 -> v3 -> v4) and rejects future schemas', () => {
+  it('supports sequential multi-step forward migrations (v0 -> v1 -> v2 -> v3 -> v4 -> v5) and rejects future schemas', () => {
     const migrations: SaveMigration[] = [
       ...DEFAULT_MIGRATIONS,
       {
-        fromVersion: 3,
-        toVersion: 4,
-        description: 'Add hypothetical v4 dynasty renown field',
+        fromVersion: 4,
+        toVersion: 5,
+        description: 'Add hypothetical v5 dynasty renown field',
         migrate: (raw) => ({
           ...raw,
           renown: 100,
@@ -96,13 +96,13 @@ describe('state.ts — IndexedDB persistence & versioned save migration', () => 
     const res = migrateSaveData(
       { seed: 'chain-test', character: { realm: 1, subRealm: 1 } },
       migrations,
-      4,
+      5,
     );
 
     expect(res.migrated).toBe(true);
     expect(res.originalVersion).toBe(0);
-    expect(res.finalVersion).toBe(4);
-    expect(res.stepsApplied).toHaveLength(4);
+    expect(res.finalVersion).toBe(5);
+    expect(res.stepsApplied).toHaveLength(5);
     expect((res.state as unknown as { renown: number }).renown).toBe(100);
 
     expect(() =>
