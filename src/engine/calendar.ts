@@ -15,7 +15,9 @@ import {
   toNumber,
 } from './bignum.ts';
 import {
+  type LifeEventPopup,
   type MortalCrisis,
+  buildRootTestingCeremony,
   handleCharacterDeath,
   resolveDesignatedHeirId,
 } from './mortal.ts';
@@ -468,6 +470,41 @@ export function executeCalendarLeap(
     crisisTriggered = buildInterruptCrisis(state, nextWorldYear, rng);
   }
 
+  // Trigger Age 10 Aether Root Testing Ceremony automatically when crossing age 10!
+  let pendingEvent: LifeEventPopup | null = state.mortalWorld.pendingEvent ?? null;
+  if (
+    !pendingEvent &&
+    state.character.realm === 0 &&
+    !(state.mortalWorld.rootTested ?? false) &&
+    nextAge >= 10
+  ) {
+    pendingEvent = buildRootTestingCeremony({
+      ...state,
+      worldYear: nextWorldYear,
+      character: { ...state.character, ageYears: nextAge },
+    });
+  } else if (!pendingEvent && !crisisTriggered && appliedYears >= 1 && nextAge < 22 && rng.chance(0.45)) {
+    const isChild = nextAge < 13;
+    pendingEvent = {
+      id: `life-ev-${nextWorldYear}-${rng.int(100, 999)}`,
+      kind: isChild ? 'childhood' : 'youth',
+      age: Math.floor(nextAge),
+      title: isChild ? 'Old Herbalist at the Village Gate' : 'Rival Youth Challenge in the Square',
+      body: isChild
+        ? 'An eccentric herbalist asks for help sorting dried spirit leaves before dusk.'
+        : 'A brash squire mocks your bloodline before the town elders.',
+      choices: isChild
+        ? [
+            { id: 'help', label: 'Assist Carefully Until Dusk', hint: '+5 Merit, +6 Will-Heart, +8% Resonance' },
+            { id: 'coin', label: 'Negotiate Payment Upfront', hint: '+30 Gold, +4 Prestige' },
+          ]
+        : [
+            { id: 'study', label: 'Hold Your Composure & Train Harder', hint: '+5 Merit, +6 Will-Heart' },
+            { id: 'coin', label: 'Wager Coin on a Friendly Bout', hint: '+30 Gold, +4 Prestige' },
+          ],
+    };
+  }
+
   let nextState: GameState = {
     ...state,
     rngState: rng.getState(),
@@ -497,6 +534,7 @@ export function executeCalendarLeap(
       aetherResonance: nextResonance,
       catalystUnlocked: nextCatalyst,
       activeCrisis: crisisTriggered ?? state.mortalWorld.activeCrisis,
+      pendingEvent,
     },
     chronicle,
   };

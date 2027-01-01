@@ -5,9 +5,12 @@ import {
   STARTING_ORIGINS,
   advancePrologueTime,
   attemptAwakeningPathway,
+  buildRootTestingCeremony,
   designateHeir,
   handleCharacterDeath,
   launchFrontierExpedition,
+  performLifeActivity,
+  resolveLifeEventPopup,
   resolveMonsterHuntOutcome,
   resolveMortalCrisis,
   seekMarriageAlliance,
@@ -204,5 +207,40 @@ describe('mortal.ts — Phase 2 Mortal World, Awakening Pathways & Strict Heir R
     expect(promoted.character.mortalRank).toBe(3);
     expect(promoted.mortalWorld.rankTrialPending).toBe(false);
     expect(promoted.mortalWorld.activitiesRemaining).toBe(1);
+  });
+
+  it('starts Mortal Child at Age 0, fires Age 10 Testing Ceremony, restricts Trash Root to Handyman/Rogue, and allows Handyman climb', () => {
+    let state = createInitialGameState({
+      seed: 'age0-ceremony-seed',
+      founderOrigin: 'mortal_child',
+    });
+    expect(state.character.ageYears).toBe(0);
+    expect(state.mortalWorld.rootTested).toBe(false);
+
+    // Aging 10 years triggers the Age 10 Aether Root Testing Ceremony popup
+    const atTen = executeCalendarLeap(state, 10, { allowInterrupt: false }).state;
+    expect(atTen.character.ageYears).toBe(10);
+    expect(atTen.mortalWorld.pendingEvent?.kind).toBe('root_ceremony');
+
+    // Trash / Impure root must NOT offer Great House Inner Disciple
+    const trashCeremony = buildRootTestingCeremony(atTen, 'impure');
+    expect(trashCeremony.choices.some((c) => c.id === 'join_great_inner')).toBe(false);
+    expect(trashCeremony.choices.some((c) => c.id === 'join_handyman')).toBe(true);
+
+    // Joining as Handyman puts character on Realm 1 L1 and lets them climb to Outer Disciple via Contribution
+    const withTrashPopup = {
+      ...atTen,
+      mortalWorld: { ...atTen.mortalWorld, pendingEvent: trashCeremony },
+    };
+    state = resolveLifeEventPopup(withTrashPopup, 'join_handyman');
+    expect(state.character.realm).toBe(1);
+    expect(state.mortalWorld.orderRank).toBe('handyman');
+
+    const readyToPromote = {
+      ...state,
+      mortalWorld: { ...state.mortalWorld, orderContribution: 120 },
+    };
+    const climbed = performLifeActivity(readyToPromote, 'order_promotion');
+    expect(climbed.state.mortalWorld.orderRank).toBe('outer_disciple');
   });
 });

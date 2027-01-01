@@ -41,7 +41,7 @@ import { type AscensionTome, STARTER_ARCHIVE_TOMES } from './manuals.ts';
 import type { LeylineVeinState, ProceduralRelic } from './treasures.ts';
 import type { Affliction, AlignmentPathId, TreasuredArtifact } from './will.ts';
 
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 export const SAVE_STRING_PREFIX = 'IDYN1:';
 export const CHRONICLE_MAX_ENTRIES = 250;
 
@@ -438,6 +438,38 @@ export const DEFAULT_MIGRATIONS: readonly SaveMigration[] = Object.freeze([
         migrationLog: [
           ...existingLog,
           'v3->v4: Added Phase 6 Fivefold Leylines, Alchemy Mastery, Forged Artifacts, Grand Archive & Relics',
+        ],
+      };
+    },
+  },
+  {
+    fromVersion: 4,
+    toVersion: 5,
+    description: 'Add BitLife Age 10 Root Testing Ceremony, Order Rank/Contribution, Active Focus & Life Event Popups',
+    migrate: (raw) => {
+      const existingLog = Array.isArray(raw.migrationLog)
+        ? raw.migrationLog.filter((item): item is string => typeof item === 'string')
+        : [];
+      const mw = (raw.mortalWorld ?? {}) as Record<string, unknown>;
+      const char = (raw.character ?? {}) as Record<string, unknown>;
+      const isAscendant = typeof char.realm === 'number' && char.realm > 0;
+      return {
+        ...raw,
+        schemaVersion: 5,
+        mortalWorld: {
+          ...mw,
+          activeFocus: mw.activeFocus ?? 'martial_tempering',
+          activitiesRemaining: typeof mw.activitiesRemaining === 'number' ? mw.activitiesRemaining : 2,
+          rankTrialPending: Boolean(mw.rankTrialPending),
+          rootTested: typeof mw.rootTested === 'boolean' ? mw.rootTested : isAscendant,
+          orderRank: typeof mw.orderRank === 'string' ? mw.orderRank : isAscendant ? 'outer_disciple' : 'none',
+          orderName: typeof mw.orderName === 'string' ? mw.orderName : null,
+          orderContribution: typeof mw.orderContribution === 'number' ? mw.orderContribution : 0,
+          pendingEvent: mw.pendingEvent ?? null,
+        },
+        migrationLog: [
+          ...existingLog,
+          'v4->v5: Added BitLife Age 10 Root Testing Ceremony, Order Rank & Active Focus',
         ],
       };
     },

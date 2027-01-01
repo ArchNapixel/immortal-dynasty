@@ -26,6 +26,8 @@ import {
   getOriginDef,
   getRelicDef,
   launchFrontierExpedition,
+  performLifeActivity,
+  resolveLifeEventPopup,
   resolveMonsterHuntOutcome,
   resolveMortalCrisis,
   seekMarriageAlliance,
@@ -619,9 +621,17 @@ export default function App() {
             <div className="min-w-0">
               <h1 className="truncate font-display text-sm sm:text-base font-bold tracking-wide text-amber-100 leading-tight">
                 {gameState.dynastyName}
+                <span className="ml-2 rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-mono-game text-[10px] font-semibold text-amber-300">
+                  Age {Math.floor(gameState.character.ageYears)}
+                </span>
               </h1>
               <p className="truncate text-[11px] text-[#afa592]">
                 {gameState.character.name} · <span className="text-amber-300">{currentStage.displayName}</span>
+                {gameState.mortalWorld.orderRank !== 'none' && (
+                  <span className="ml-1.5 text-indigo-300 capitalize">
+                    · {gameState.mortalWorld.orderRank.replace('_', ' ')}
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -1105,7 +1115,66 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Major Activities (Limited to 2/Year — Refreshed by Time-Skipping) */}
+                    {/* Major Activities (Age-Gated BitLife Style — 2/Year, Refreshed by Time-Skipping) */}
+                    {Math.floor(gameState.character.ageYears) < 6 ? (
+                      <div className="game-inset rounded-xl p-3 text-center space-y-1">
+                        <p className="font-display text-xs font-bold text-amber-200">
+                          🌱 Early Childhood (Age {Math.floor(gameState.character.ageYears)} / 6)
+                        </p>
+                        <p className="font-prose text-sm text-[#b5ab98]">
+                          Tap <strong className="text-amber-300">+1y</strong> below to grow up. Childhood activities unlock at Age 6, and the <strong className="text-amber-200">Aether Root Testing Ceremony</strong> arrives at Age 10!
+                        </p>
+                      </div>
+                    ) : Math.floor(gameState.character.ageYears) < 13 ? (
+                      <div className="grid gap-2 grid-cols-2 text-xs">
+                        <button
+                          type="button"
+                          disabled={(gameState.mortalWorld.activitiesRemaining ?? 2) <= 0}
+                          onClick={() => {
+                            const res = performLifeActivity(gameState, 'study_scrolls');
+                            setGameState(res.state);
+                            setToast(res.message);
+                          }}
+                          className="btn-stone rounded-xl p-3 text-left disabled:opacity-35"
+                        >
+                          <p className="font-display text-xs font-bold text-indigo-200">📜 Study Scrolls</p>
+                          <p className="mt-0.5 text-[11px] text-[#a99f8c]">1 Charge · +Will &amp; Resonance</p>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={(gameState.mortalWorld.activitiesRemaining ?? 2) <= 0}
+                          onClick={() => {
+                            const res = performLifeActivity(gameState, 'village_chores');
+                            setGameState(res.state);
+                            setToast(res.message);
+                          }}
+                          className="btn-stone rounded-xl p-3 text-left disabled:opacity-35"
+                        >
+                          <p className="font-display text-xs font-bold text-amber-200">⚒ Village Chores</p>
+                          <p className="mt-0.5 text-[11px] text-[#a99f8c]">1 Charge · +35 Gold</p>
+                        </button>
+                        {gameState.mortalWorld.orderRank !== 'none' &&
+                          gameState.mortalWorld.orderRank !== 'rogue_cultivator' && (
+                            <button
+                              type="button"
+                              disabled={(gameState.mortalWorld.activitiesRemaining ?? 2) <= 0}
+                              onClick={() => {
+                                const res = performLifeActivity(gameState, 'order_duties');
+                                setGameState(res.state);
+                                setToast(res.message);
+                              }}
+                              className="btn-gilded col-span-2 rounded-xl p-3 text-left disabled:opacity-35"
+                            >
+                              <p className="font-display text-xs font-bold">
+                                🏛 {gameState.mortalWorld.orderRank === 'handyman' ? 'Handyman Herb Duties' : 'Order Duties'} (Contrib: {gameState.mortalWorld.orderContribution ?? 0})
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-[#2a1d08]">
+                                1 Charge · Earn Order Contribution to climb ranks!
+                              </p>
+                            </button>
+                          )}
+                      </div>
+                    ) : (
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-xs">
                       <button
                         type="button"
@@ -1139,20 +1208,46 @@ export default function App() {
                         </p>
                       </button>
 
-                      <button
-                        type="button"
-                        disabled={
-                          (gameState.mortalWorld.activitiesRemaining ?? 2) <= 0 ||
-                          Boolean(gameState.mortalWorld.activeCrisis)
-                        }
-                        onClick={() => setGameState((s) => launchFrontierExpedition(s))}
-                        className="btn-stone rounded-xl p-3 text-left disabled:opacity-35"
-                      >
-                        <p className="font-display text-xs font-bold text-amber-200">🧭 Frontier Expedition</p>
-                        <p className="mt-0.5 text-[11px] text-[#a99f8c]">1 Charge · Gold &amp; Catalysts</p>
-                      </button>
+                      {gameState.mortalWorld.orderRank !== 'none' &&
+                      gameState.mortalWorld.orderRank !== 'rogue_cultivator' ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = performLifeActivity(gameState, 'order_promotion');
+                            if (res.message.startsWith('Requires')) {
+                              const duty = performLifeActivity(gameState, 'order_duties');
+                              setGameState(duty.state);
+                              setToast(`${duty.message} (${res.message})`);
+                            } else {
+                              setGameState(res.state);
+                              setToast(res.message);
+                            }
+                          }}
+                          className="btn-stone rounded-xl p-3 text-left"
+                        >
+                          <p className="font-display text-xs font-bold text-indigo-200">
+                            🏛 Order Climb ({gameState.mortalWorld.orderContribution ?? 0})
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[#a99f8c]">
+                            Duties / Promote from {gameState.mortalWorld.orderRank.replace('_', ' ')}
+                          </p>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={
+                            (gameState.mortalWorld.activitiesRemaining ?? 2) <= 0 ||
+                            Boolean(gameState.mortalWorld.activeCrisis)
+                          }
+                          onClick={() => setGameState((s) => launchFrontierExpedition(s))}
+                          className="btn-stone rounded-xl p-3 text-left disabled:opacity-35"
+                        >
+                          <p className="font-display text-xs font-bold text-amber-200">🧭 Frontier Expedition</p>
+                          <p className="mt-0.5 text-[11px] text-[#a99f8c]">1 Charge · Gold &amp; Catalysts</p>
+                        </button>
+                      )}
 
-                      {!livingSpouse ? (
+                      {Math.floor(gameState.character.ageYears) >= 18 && !livingSpouse ? (
                         <>
                           <button
                             type="button"
@@ -1173,7 +1268,7 @@ export default function App() {
                             <p className="mt-0.5 text-[11px] text-[#a99f8c]">120 Gold · Aether Root Line</p>
                           </button>
                         </>
-                      ) : (
+                      ) : livingSpouse ? (
                         <button
                           type="button"
                           onClick={() => setGameState((s) => sireProgeny(s))}
@@ -1184,8 +1279,13 @@ export default function App() {
                             Continue the bloodline &amp; roll for a latent Aether Root Heir
                           </p>
                         </button>
+                      ) : (
+                        <div className="game-inset sm:col-span-2 rounded-xl p-3 flex items-center text-[11px] text-[#9c9280]">
+                          Marriage &amp; Lineage actions unlock at Age 18 (currently Age {Math.floor(gameState.character.ageYears)}).
+                        </div>
                       )}
                     </div>
+                    )}
 
                     {/* Regent Preset (Realm 1+ only — Progressive Disclosure) & Derived Alignment Strip */}
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/15 pt-2.5 text-[11px]">
@@ -1690,6 +1790,49 @@ export default function App() {
               >
                 Title Screen
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* BitLife-Style Popup Decision Modal (Age 10 Root Testing Ceremony & Yearly Life Events) */}
+      {gameState.mortalWorld.pendingEvent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="game-panel animate-enter w-full max-w-md rounded-2xl p-5 space-y-4 border-amber-400/60">
+            <div className="border-b border-amber-500/25 pb-3">
+              <p className="font-display text-[11px] font-bold uppercase tracking-[0.22em] text-amber-400">
+                {gameState.mortalWorld.pendingEvent.kind === 'root_ceremony'
+                  ? '✦ Aether Root Testing Ceremony'
+                  : `Age ${gameState.mortalWorld.pendingEvent.age} · Life Crossroads`}
+              </p>
+              <h3 className="mt-1 font-display text-lg font-bold text-amber-50">
+                {gameState.mortalWorld.pendingEvent.title}
+              </h3>
+            </div>
+
+            <p className="font-prose text-base leading-relaxed text-[#dbd1be]">
+              {gameState.mortalWorld.pendingEvent.body}
+            </p>
+
+            <div className="space-y-2">
+              {gameState.mortalWorld.pendingEvent.choices.map((ch, idx) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => {
+                    setGameState((s) => resolveLifeEventPopup(s, ch.id));
+                    setToast(`Chosen: ${ch.label}`);
+                  }}
+                  className={`w-full rounded-xl p-3 text-left transition ${
+                    idx === 0 ? 'btn-gilded' : 'btn-stone'
+                  }`}
+                >
+                  <p className="font-display text-xs font-bold">{ch.label}</p>
+                  <p className={`mt-0.5 font-prose text-xs ${idx === 0 ? 'text-[#2a1d08]' : 'text-[#b5ab98]'}`}>
+                    {ch.hint}
+                  </p>
+                </button>
+              ))}
             </div>
           </div>
         </div>

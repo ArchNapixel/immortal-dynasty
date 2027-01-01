@@ -102,6 +102,30 @@ export interface AncestorMemorial {
 
 export type ActiveFocusId = 'martial_tempering' | 'estate_stewardship' | 'quiet_contemplation';
 
+export type OrderRankId =
+  | 'none'
+  | 'handyman'
+  | 'outer_disciple'
+  | 'inner_disciple'
+  | 'core_disciple'
+  | 'rogue_cultivator';
+
+export interface LifeEventChoice {
+  readonly id: string;
+  readonly label: string;
+  readonly hint: string;
+}
+
+export interface LifeEventPopup {
+  readonly id: string;
+  readonly kind: 'root_ceremony' | 'order_recruit' | 'childhood' | 'youth' | 'adulthood';
+  readonly age: number;
+  readonly title: string;
+  readonly body: string;
+  readonly rolledRoot?: AetherRootQuality;
+  readonly choices: readonly LifeEventChoice[];
+}
+
 export interface MortalWorldState {
   readonly gold: number;
   readonly estates: number;
@@ -114,6 +138,14 @@ export interface MortalWorldState {
   readonly activitiesRemaining: number;
   /** True when Martial Mastery hits 100% at Rank 2..4 and requires a Combat Trial victory to promote. */
   readonly rankTrialPending: boolean;
+  /** Whether the Age 10 Aether Root Testing Ceremony has occurred. */
+  readonly rootTested: boolean;
+  /** Current Arcane Order / Sect membership rank. */
+  readonly orderRank: OrderRankId;
+  readonly orderName: string | null;
+  readonly orderContribution: number;
+  /** BitLife-style modal decision event waiting for player choice. */
+  readonly pendingEvent: LifeEventPopup | null;
   /** Hidden Tier-0 Destiny Pity meter (`0..100`). At 100, guarantees a Threshold Catalyst. */
   readonly aetherResonance: number;
   readonly catalystUnlocked: AwakeningPathwayId | null;
@@ -159,8 +191,8 @@ export const STARTING_ORIGINS: readonly OriginDefinition[] = Object.freeze([
   {
     id: 'mortal_child',
     name: 'Mortal Child',
-    subtitle: 'Commoner / Frontier Orphan',
-    startingAge: 10,
+    subtitle: 'Commoner / Frontier Orphan (Age 0)',
+    startingAge: 0,
     startsAscendant: false,
     startingRealm: 0,
     startingMortalRank: 1,
@@ -373,12 +405,484 @@ export function createInitialMortalWorld(originId: FounderOriginId): MortalWorld
     activeFocus: 'martial_tempering',
     activitiesRemaining: 2,
     rankTrialPending: false,
+    rootTested: origin.startsAscendant,
+    orderRank: originId === 'minor_order' ? 'outer_disciple' : originId === 'immortal_born' ? 'inner_disciple' : 'none',
+    orderName:
+      originId === 'minor_order'
+        ? 'Ashvale Frontier Order'
+        : originId === 'immortal_born'
+          ? 'Sovereign Bloodline Court'
+          : null,
+    orderContribution: 0,
+    pendingEvent: null,
     aetherResonance: origin.hasAetherRoot ? 100 : 0,
     catalystUnlocked: null,
     hasAetherRoot: origin.hasAetherRoot,
     rootQuality: origin.rootQuality,
     activeCrisis: null,
     completedPathway: origin.startsAscendant ? 'bloodline_inheritance' : null,
+  };
+}
+
+/**
+ * Deterministically rolls a mortal character's innate Aether Root at the Age 10 Testing Ceremony:
+ * ~40% None (Rootless), ~46% Trash/Impure (dominant awakened root), ~10% Dual, ~3% Celestial, ~1% Mutant.
+ */
+export function rollInnateAetherRoot(seed: string, originId: FounderOriginId): AetherRootQuality {
+  const rng = createRng(`${seed}:root-ceremony`);
+  // Noble/Prodigy lines have slightly higher arcane blood traces
+  const originShift = originId === 'mortal_noble' ? 0.05 : originId === 'wandering_prodigy' ? 0.02 : 0;
+  const roll = Math.min(0.999, rng.next() + originShift);
+
+  if (roll >= 0.99) return 'mutant';
+  if (roll >= 0.96) return 'celestial';
+  if (roll >= 0.86) return 'dual';
+  if (roll >= 0.40) return 'impure';
+  return 'none';
+}
+
+/**
+ * Builds the realistic, merit-and-root-gated Age 10 Testing Ceremony popup.
+ * A Trash/Impure root NEVER gets a free ticket into a Great House!
+ */
+export function buildRootTestingCeremony(state: GameState, forcedRoot?: AetherRootQuality): LifeEventPopup {
+  const rolledRoot = forcedRoot ?? rollInnateAetherRoot(state.seed, state.founderOrigin);
+  const age = Math.floor(state.character.ageYears);
+  const isNoble = state.founderOrigin === 'mortal_noble';
+
+  if (rolledRoot === 'none') {
+    return {
+      id: `ceremony-${state.worldYear}`,
+      kind: 'root_ceremony',
+      age,
+      title: 'Age 10 · The Testing Stone Remains Dark',
+      body: `A traveling envoy pressed ${state.character.name}'s palm to the Aether Testing Stone. Not a single spark answered. The envoy turned away without a word—zero Orders will accept a rootless mortal. Only the 5 Mortal-to-Immortal Pathways remain.`,
+      rolledRoot,
+      choices: [
+        {
+          id: 'accept_mortal_path',
+          label: 'Clench Your Fists & Walk the Mortal Path',
+          hint: 'Zero Order invites — carve your own path (+10 Will-Heart, +10% Resonance)',
+        },
+      ],
+    };
+  }
+
+  if (rolledRoot === 'impure') {
+    const choices: LifeEventChoice[] = [
+      {
+        id: 'join_handyman',
+        label: 'Enter Ashvale Frontier Order as a Handyman / Menial Laborer',
+        hint: 'Realistic Trash-Root start: sweep halls, tend herbs, earn Contribution to climb to Outer Disciple',
+      },
+      {
+        id: 'go_rogue',
+        label: 'Refuse Servitude — Walk the Rogue Cultivator Path',
+        hint: 'Stay independent at Realm 1 L1 with slow Aether rate & zero Order protection',
+      },
+    ];
+    if (isNoble) {
+      choices.push({
+        id: 'noble_bribe_outer',
+        label: 'Spend 200 Gold & House Favors for an Outer Gate Seat',
+        hint: 'Mortal Noble privilege: buy Outer Disciple entry in a Minor Order (-200 Gold)',
+      });
+    }
+    return {
+      id: `ceremony-${state.worldYear}`,
+      kind: 'root_ceremony',
+      age,
+      title: 'Age 10 · Faint Five-Element Impure Root (Trash Grade)',
+      body: `The Testing Stone gave a muddy, five-colored flicker. Great Houses and Major Orders rejected ${state.character.name} on the spot. Only a struggling frontier order is willing to take you as a menial Handyman.`,
+      rolledRoot,
+      choices,
+    };
+  }
+
+  if (rolledRoot === 'dual') {
+    return {
+      id: `ceremony-${state.worldYear}`,
+      kind: 'root_ceremony',
+      age,
+      title: 'Age 10 · Dual-Element Aether Root Awakened',
+      body: `Twin hues of Aether shone cleanly from the Testing Stone! Ashvale Frontier Order offered an immediate Outer Disciple robe, while Ironcrest Great House granted a token to attempt their competitive Outer Court Exam.`,
+      rolledRoot,
+      choices: [
+        {
+          id: 'join_minor_outer',
+          label: 'Accept Ashvale Frontier Order (Outer Disciple)',
+          hint: 'Guaranteed entry into Realm 1 L1 with steady Order backing',
+        },
+        {
+          id: 'exam_great_house',
+          label: 'Attempt Ironcrest Great House Entrance Exam',
+          hint: '65% pass odds for Great House Outer Court (+40% Aether rate); failure leaves you Rogue',
+        },
+      ],
+    };
+  }
+
+  // Celestial or Mutant Root — Genuine Bidding War!
+  return {
+    id: `ceremony-${state.worldYear}`,
+    kind: 'root_ceremony',
+    age,
+    title:
+      rolledRoot === 'mutant'
+        ? 'Age 10 · World-Shaking Mutant Aether Root!'
+        : 'Age 10 · Single Celestial Aether Root!',
+    body: `A pillar of pure radiance pierced the clouds above the Testing Stone! Elders from rival powers immediately arrived to bid for ${state.character.name}'s allegiance—though envious prodigies already glare from the shadows.`,
+    rolledRoot,
+    choices: [
+      {
+        id: 'join_minor_core',
+        label: 'Ashvale Order · Direct Core Heir',
+        hint: 'Huge resources & safety in a smaller pond (+200 Gold, Earth Foundation)',
+      },
+      {
+        id: 'join_great_inner',
+        label: 'Ironcrest Great House · Inner Disciple',
+        hint: 'Elite Aether Vein (+65% Aether rate, Earth Foundation, fierce rivals)',
+      },
+      {
+        id: 'join_wandering_elder',
+        label: 'Wandering Archmaster · Secret Direct Apprentice',
+        hint: 'Heaven Foundation + high comprehension, zero political shield',
+      },
+    ],
+  };
+}
+
+/**
+ * Resolves a BitLife-style `LifeEventPopup` (Testing Ceremony, Order Recruitment, or yearly life event).
+ */
+export function resolveLifeEventPopup(state: GameState, choiceId: string): GameState {
+  const ev = state.mortalWorld.pendingEvent;
+  if (!ev || state.gameOver) return state;
+
+  const rng = createRng(state.seed, state.rngState);
+  let next: GameState = {
+    ...state,
+    rngState: rng.getState(),
+    mortalWorld: { ...state.mortalWorld, pendingEvent: null },
+  };
+
+  if (ev.kind === 'root_ceremony') {
+    const root = ev.rolledRoot ?? 'none';
+
+    const enterRealm1 = (
+      orderRank: OrderRankId,
+      orderName: string | null,
+      foundation: FoundationGradeId,
+      rateScalar: number,
+      goldDelta: number,
+      logText: string,
+    ): GameState => {
+      const stage = getStageStats(1, 1, foundation);
+      return {
+        ...next,
+        era: getEraForRealm(1).id,
+        peakRealm: Math.max(next.peakRealm, 1),
+        peakSubRealm: Math.max(next.peakSubRealm, 1),
+        character: {
+          ...next.character,
+          realm: 1,
+          subRealm: 1,
+          mortalRank: 0,
+          foundation,
+          maxLifespanYears: serializeBigNum(stage.maxLifespanYears),
+          currentAether: '0',
+          aetherRatePerYear: serializeBigNum(bn(Math.round(1200 * rateScalar))),
+        },
+        mortalWorld: {
+          ...next.mortalWorld,
+          rootTested: true,
+          hasAetherRoot: true,
+          rootQuality: root,
+          orderRank,
+          orderName,
+          gold: Math.max(0, next.mortalWorld.gold + goldDelta),
+          aetherResonance: 100,
+        },
+        chronicle: appendChronicle(next.chronicle, next.worldYear, 'breakthrough', logText),
+      };
+    };
+
+    if (choiceId === 'accept_mortal_path') {
+      return {
+        ...next,
+        character: { ...next.character, willHeart: Math.min(100, next.character.willHeart + 10) },
+        mortalWorld: {
+          ...next.mortalWorld,
+          rootTested: true,
+          hasAetherRoot: false,
+          rootQuality: 'none',
+          aetherResonance: Math.min(100, next.mortalWorld.aetherResonance + 10),
+        },
+        chronicle: appendChronicle(
+          next.chronicle,
+          next.worldYear,
+          'milestone',
+          `Age ${ev.age}: Testing Stone stayed dark (Rootless). Swore to defy fate through the Mortal Path.`,
+        ),
+      };
+    }
+
+    if (choiceId === 'join_handyman') {
+      return enterRealm1(
+        'handyman',
+        'Ashvale Frontier Order',
+        'mortal',
+        0.55,
+        0,
+        `Age ${ev.age}: Trash Impure Root rejected by Great Houses. Entered Ashvale Frontier Order as a menial Handyman (Realm 1 L1, 0.55× Aether rate).`,
+      );
+    }
+
+    if (choiceId === 'go_rogue') {
+      return enterRealm1(
+        'rogue_cultivator',
+        null,
+        'mortal',
+        0.65,
+        0,
+        `Age ${ev.age}: Refused servitude and stepped onto Realm 1 L1 as an independent Rogue Cultivator.`,
+      );
+    }
+
+    if (choiceId === 'noble_bribe_outer') {
+      return enterRealm1(
+        'outer_disciple',
+        'Ashvale Frontier Order',
+        'mortal',
+        0.95,
+        -200,
+        `Age ${ev.age}: Spent 200 Gold and noble favors to buy an Outer Disciple seat at Ashvale Frontier Order.`,
+      );
+    }
+
+    if (choiceId === 'join_minor_outer') {
+      return enterRealm1(
+        'outer_disciple',
+        'Ashvale Frontier Order',
+        'mortal',
+        1.05,
+        25,
+        `Age ${ev.age}: Dual Root accepted directly into Ashvale Frontier Order as an Outer Disciple!`,
+      );
+    }
+
+    if (choiceId === 'exam_great_house') {
+      if (rng.chance(0.65)) {
+        return enterRealm1(
+          'outer_disciple',
+          'Ironcrest Great House',
+          'earth',
+          1.4,
+          40,
+          `Age ${ev.age}: Passed the brutal Ironcrest Great House Entrance Exam! Entered the Outer Court (Earth Foundation, 1.4× Aether rate)!`,
+        );
+      }
+      return enterRealm1(
+        'rogue_cultivator',
+        null,
+        'mortal',
+        0.75,
+        0,
+        `Age ${ev.age}: Eliminated in the Ironcrest Entrance Exam — forced onto the frontier as a Rogue Cultivator.`,
+      );
+    }
+
+    if (choiceId === 'join_minor_core') {
+      return enterRealm1(
+        'core_disciple',
+        'Ashvale Frontier Order',
+        'earth',
+        1.55,
+        200,
+        `Age ${ev.age}: Crowned Core Heir of Ashvale Frontier Order (+200 Gold, Earth Foundation)!`,
+      );
+    }
+
+    if (choiceId === 'join_great_inner') {
+      return enterRealm1(
+        'inner_disciple',
+        'Ironcrest Great House',
+        'earth',
+        1.75,
+        80,
+        `Age ${ev.age}: Recruited as an Inner Disciple of Ironcrest Great House (1.75× Aether rate)!`,
+      );
+    }
+
+    if (choiceId === 'join_wandering_elder') {
+      return enterRealm1(
+        'core_disciple',
+        'Wandering Archmaster',
+        'heaven',
+        1.65,
+        0,
+        `Age ${ev.age}: Accepted as secret direct apprentice to a Wandering Archmaster (Heaven Foundation)!`,
+      );
+    }
+  }
+
+  // Generic Childhood / Youth / Adulthood BitLife event choices
+  if (choiceId === 'study' || choiceId === 'help') {
+    const nextMerit = next.character.heavenlyMerit + 5;
+    return {
+      ...next,
+      alignment: deriveAlignmentFromActions(nextMerit, next.character.bloodKarma),
+      character: {
+        ...next.character,
+        heavenlyMerit: nextMerit,
+        willHeart: Math.min(100, next.character.willHeart + 6),
+      },
+      mortalWorld: {
+        ...next.mortalWorld,
+        aetherResonance: Math.min(100, next.mortalWorld.aetherResonance + 8),
+      },
+      chronicle: appendChronicle(
+        next.chronicle,
+        next.worldYear,
+        'milestone',
+        `Age ${ev.age}: ${ev.title} — chose discipline (+5 Merit, +6 Will-Heart).`,
+      ),
+    };
+  }
+
+  return {
+    ...next,
+    mortalWorld: {
+      ...next.mortalWorld,
+      gold: next.mortalWorld.gold + 30,
+      mortalPrestige: next.mortalWorld.mortalPrestige + 4,
+    },
+    chronicle: appendChronicle(
+      next.chronicle,
+      next.worldYear,
+      'milestone',
+      `Age ${ev.age}: ${ev.title} — seized practical opportunity (+30 Gold, +4 Prestige).`,
+    ),
+  };
+}
+
+/**
+ * Age-gated Childhood / Youth / Order Activity executor (uses 1 Major Activity charge).
+ */
+export function performLifeActivity(
+  state: GameState,
+  activityId: 'study_scrolls' | 'village_chores' | 'order_duties' | 'order_promotion',
+): { state: GameState; message: string } {
+  if (state.gameOver) return { state, message: 'Dynasty has fallen.' };
+  if ((state.mortalWorld.activitiesRemaining ?? 0) <= 0 && activityId !== 'order_promotion') {
+    return { state, message: 'No Activity charges left — advance time (+6m or +1y) to refresh.' };
+  }
+
+  const nextCharges =
+    activityId === 'order_promotion'
+      ? state.mortalWorld.activitiesRemaining
+      : Math.max(0, state.mortalWorld.activitiesRemaining - 1);
+
+  if (activityId === 'study_scrolls') {
+    return {
+      state: {
+        ...state,
+        character: { ...state.character, willHeart: Math.min(100, state.character.willHeart + 8) },
+        mortalWorld: {
+          ...state.mortalWorld,
+          activitiesRemaining: nextCharges,
+          aetherResonance: Math.min(100, state.mortalWorld.aetherResonance + 10),
+        },
+        chronicle: appendChronicle(
+          state.chronicle,
+          state.worldYear,
+          'milestone',
+          `Age ${Math.floor(state.character.ageYears)}: Studied ancient scrolls (+8 Will-Heart, +10% Resonance).`,
+        ),
+      },
+      message: 'Studied ancient scrolls (+8 Will-Heart, +10% Resonance).',
+    };
+  }
+
+  if (activityId === 'village_chores') {
+    return {
+      state: {
+        ...state,
+        mortalWorld: {
+          ...state.mortalWorld,
+          gold: state.mortalWorld.gold + 35,
+          activitiesRemaining: nextCharges,
+        },
+        chronicle: appendChronicle(
+          state.chronicle,
+          state.worldYear,
+          'milestone',
+          `Age ${Math.floor(state.character.ageYears)}: Apprenticed in the village (+35 Gold).`,
+        ),
+      },
+      message: 'Completed village apprenticeship work (+35 Gold).',
+    };
+  }
+
+  if (activityId === 'order_duties') {
+    const gain = state.mortalWorld.orderRank === 'handyman' ? 35 : 50;
+    return {
+      state: {
+        ...state,
+        mortalWorld: {
+          ...state.mortalWorld,
+          gold: state.mortalWorld.gold + 25,
+          orderContribution: (state.mortalWorld.orderContribution ?? 0) + gain,
+          activitiesRemaining: nextCharges,
+        },
+        chronicle: appendChronicle(
+          state.chronicle,
+          state.worldYear,
+          'milestone',
+          `Age ${Math.floor(state.character.ageYears)}: Tended herb gardens & Order chores (+${gain} Order Contribution, +25 Gold).`,
+        ),
+      },
+      message: `Completed Order duties (+${gain} Contribution, +25 Gold).`,
+    };
+  }
+
+  // Order Promotion Climb (Handyman -> Outer -> Inner -> Core Disciple!)
+  const ladder: readonly OrderRankId[] = ['handyman', 'outer_disciple', 'inner_disciple', 'core_disciple'];
+  const idx = ladder.indexOf(state.mortalWorld.orderRank);
+  if (idx < 0 || idx >= ladder.length - 1) {
+    return { state, message: 'No further Order rank promotions available.' };
+  }
+  const reqContribution = (idx + 1) * 100;
+  if ((state.mortalWorld.orderContribution ?? 0) < reqContribution) {
+    return {
+      state,
+      message: `Requires ${reqContribution} Order Contribution to challenge for promotion (have ${state.mortalWorld.orderContribution ?? 0}).`,
+    };
+  }
+
+  const nextRank = ladder[idx + 1]!;
+  const rateBoost = 1.3;
+  const curRate = parseBigNum(state.character.aetherRatePerYear);
+  const nextRate = serializeBigNum(bn(Math.round(Math.max(1200, toNumber(curRate) * rateBoost))));
+
+  return {
+    state: {
+      ...state,
+      character: { ...state.character, aetherRatePerYear: nextRate },
+      mortalWorld: {
+        ...state.mortalWorld,
+        orderRank: nextRank,
+        orderContribution: (state.mortalWorld.orderContribution ?? 0) - reqContribution,
+      },
+      chronicle: appendChronicle(
+        state.chronicle,
+        state.worldYear,
+        'breakthrough',
+        `ORDER PROMOTION! Rose to ${nextRank.replace('_', ' ').toUpperCase()} in ${state.mortalWorld.orderName ?? 'your Order'} (+30% Aether absorption)!`,
+      ),
+    },
+    message: `Promoted to ${nextRank.replace('_', ' ')} (+30% Aether rate)!`,
   };
 }
 
