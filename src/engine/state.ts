@@ -2,8 +2,8 @@
  * Versioned GameState, Forward Save Migration Pipeline, Compressed Save Strings,
  * and IndexedDB Storage Layer for Immortal Dynasty.
  *
- * Every save carries a monotonic `schemaVersion` so live Vercel deployments
- * automatically upgrade older player saves without data loss.
+ * Schema v2 adds Phase 2 Mortal World, Starting Origins, Family/Progeny,
+ * Strict Designated-Heir Succession, Hall of Ancestors, and Dynasty Epitaph.
  */
 
 import LZString from 'lz-string';
@@ -14,6 +14,15 @@ import {
   parseBigNum,
   serializeBigNum,
 } from './bignum.ts';
+import {
+  type AncestorMemorial,
+  type DynastyEpitaph,
+  type FamilyMember,
+  type HeirLawId,
+  type MortalWorldState,
+  createInitialMortalWorld,
+  getOriginDef,
+} from './mortal.ts';
 import { createRng } from './prng.ts';
 import {
   type FoundationGradeId,
@@ -25,7 +34,7 @@ import {
   getStageStats,
 } from './realms.ts';
 
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 export const SAVE_STRING_PREFIX = 'IDYN1:';
 export const CHRONICLE_MAX_ENTRIES = 250;
 
@@ -93,9 +102,19 @@ export interface GameState {
   readonly storyteller: StorytellerProfile;
   readonly founderOrigin: FounderOriginId;
   readonly originRelic: OriginRelicId;
+  readonly hardcoreSolo: boolean;
+  readonly heirLaw: HeirLawId;
   readonly dynastyName: string;
   readonly generation: number;
+  readonly peakRealm: number;
+  readonly peakSubRealm: number;
+  readonly peakMortalRank: number;
   readonly character: CharacterSaveState;
+  readonly family: readonly FamilyMember[];
+  readonly ancestors: readonly AncestorMemorial[];
+  readonly mortalWorld: MortalWorldState;
+  readonly gameOver: boolean;
+  readonly epitaph: DynastyEpitaph | null;
   readonly chronicle: readonly ChronicleEntry[];
   readonly migrationLog: readonly string[];
 }
@@ -108,6 +127,8 @@ export interface NewGameOptions {
   readonly storyteller?: StorytellerProfile;
   readonly founderOrigin?: FounderOriginId;
   readonly originRelic?: OriginRelicId;
+  readonly hardcoreSolo?: boolean;
+  readonly heirLaw?: HeirLawId;
 }
 
 export interface SaveMigration {
@@ -147,9 +168,9 @@ export class SaveMigrationError extends Error {
 }
 
 /**
- * Built-in forward migration registry.
- * - `v0 → v1`: Upgrades legacy pre-schema saves into canonical `schemaVersion: 1`.
- * Future phases append `v1 → v2`, `v2 → v3`, etc. cleanly here.
+ * Built-in forward migration registry:
+ * - `v0 → v1`: Upgrades legacy unversioned saves into canonical v1 with normalized BigNum fields.
+ * - `v1 → v2`: Adds Phase 2 Mortal World, Heir Law, Family, Hall of Ancestors, and Epitaph.
  */
 export const DEFAULT_MIGRATIONS: readonly SaveMigration[] = Object.freeze([
   {
@@ -260,6 +281,58 @@ export const DEFAULT_MIGRATIONS: readonly SaveMigration[] = Object.freeze([
       };
     },
   },
+  {
+    fromVersion: 1,
+    toVersion: 2,
+    description: 'Add Phase 2 Mortal World, Strict Heir Law, Family, Ancestors, and Epitaph',
+    migrate: (raw) => {
+      const origin = (
+        typeof raw.founderOrigin === 'string' ? raw.founderOrigin : 'mortal_child'
+      ) as FounderOriginId;
+      const char = (raw.character ?? {}) as Record<string, unknown>;
+      const realm = typeof char.realm === 'number' ? char.realm : 0;
+      const subRealm = typeof char.subRealm === 'number' ? char.subRealm : 0;
+      const mortalRank = typeof char.mortalRank === 'number' ? char.mortalRank : realm === 0 ? 1 : 0;
+
+      const existingLog = Array.isArray(raw.migrationLog)
+        ? raw.migrationLog.filter((item): item is string => typeof item === 'string')
+        : [];
+
+      const mortalWorld = createInitialMortalWorld(origin);
+      const patchedMortalWorld: MortalWorldState =
+        realm > 0
+          ? {
+              ...mortalWorld,
+              hasAetherRoot: true,
+              rootQuality: mortalWorld.rootQuality === 'none' ? 'impure' : mortalWorld.rootQuality,
+              aetherResonance: 100,
+            }
+          : mortalWorld;
+
+      return {
+        ...raw,
+        schemaVersion: 2,
+        hardcoreSolo: typeof raw.hardcoreSolo === 'boolean' ? raw.hardcoreSolo : false,
+        heirLaw:
+          raw.heirLaw === 'highest_talent' || raw.heirLaw === 'chosen' ? raw.heirLaw : 'eldest',
+        peakRealm: typeof raw.peakRealm === 'number' ? raw.peakRealm : realm,
+        peakSubRealm: typeof raw.peakSubRealm === 'number' ? raw.peakSubRealm : subRealm,
+        peakMortalRank: typeof raw.peakMortalRank === 'number' ? raw.peakMortalRank : mortalRank,
+        family: Array.isArray(raw.family) ? raw.family : [],
+        ancestors: Array.isArray(raw.ancestors) ? raw.ancestors : [],
+        mortalWorld:
+          raw.mortalWorld && typeof raw.mortalWorld === 'object'
+            ? raw.mortalWorld
+            : patchedMortalWorld,
+        gameOver: typeof raw.gameOver === 'boolean' ? raw.gameOver : false,
+        epitaph: raw.epitaph && typeof raw.epitaph === 'object' ? raw.epitaph : null,
+        migrationLog: [
+          ...existingLog,
+          'v1->v2: Added Phase 2 Mortal World, Strict Heir Law, Family, Ancestors, and Epitaph',
+        ],
+      };
+    },
+  },
 ]);
 
 /**
@@ -270,23 +343,25 @@ export function createInitialGameState(options: NewGameOptions = {}): GameState 
   const seed = options.seed?.trim() || `dynasty-${now}`;
   const rng = createRng(seed);
 
-  const founderOrigin = options.founderOrigin ?? 'minor_order';
+  const founderOrigin = options.founderOrigin ?? 'mortal_child';
+  const originDef = getOriginDef(founderOrigin);
   const originRelic = options.originRelic ?? 'emerald_dew_vial';
   const storyteller = options.storyteller ?? 'balanced';
   const dynastyName = options.dynastyName?.trim() || 'House Valen';
   const founderName = options.founderName?.trim() || 'Caelum Valen';
   const slotName = options.slotName?.trim() || `${dynastyName} Chronicle`;
+  const hardcoreSolo = options.hardcoreSolo ?? false;
+  const heirLaw = options.heirLaw ?? 'eldest';
 
-  const startsAscendant = founderOrigin === 'minor_order' || founderOrigin === 'immortal_born';
-  const realm = founderOrigin === 'immortal_born' ? 2 : startsAscendant ? 1 : 0;
-  const subRealm = startsAscendant ? 1 : 0;
-  const mortalRank = startsAscendant ? 0 : founderOrigin === 'wandering_prodigy' ? 3 : 1;
+  const realm = originDef.startingRealm;
+  const subRealm = originDef.startsAscendant ? 1 : 0;
+  const mortalRank = originDef.startingMortalRank;
   const foundation: FoundationGradeId = founderOrigin === 'immortal_born' ? 'earth' : 'mortal';
 
   const stage =
     realm === 0 ? getMortalRankStats(mortalRank) : getStageStats(realm, subRealm, foundation);
 
-  const startingRate = startsAscendant ? serializeBigNum(bn(1200)) : '0';
+  const startingRate = originDef.startsAscendant ? serializeBigNum(bn(1200)) : '0';
 
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -302,12 +377,17 @@ export function createInitialGameState(options: NewGameOptions = {}): GameState 
     storyteller,
     founderOrigin,
     originRelic,
+    hardcoreSolo,
+    heirLaw,
     dynastyName,
     generation: 1,
+    peakRealm: realm,
+    peakSubRealm: subRealm,
+    peakMortalRank: mortalRank,
     character: {
       id: 'founder-1',
       name: founderName,
-      ageYears: founderOrigin === 'mortal_child' ? 10 : 16,
+      ageYears: originDef.startingAge,
       maxLifespanYears: serializeBigNum(stage.maxLifespanYears),
       realm,
       subRealm,
@@ -320,11 +400,16 @@ export function createInitialGameState(options: NewGameOptions = {}): GameState 
       bloodKarma: originRelic === 'slaughter_banner' ? 30 : 0,
       designatedHeirId: null,
     },
+    family: [],
+    ancestors: [],
+    mortalWorld: createInitialMortalWorld(founderOrigin),
+    gameOver: false,
+    epitaph: null,
     chronicle: [
       {
         year: 1,
         category: 'milestone',
-        text: `${founderName} founded the chronicle of ${dynastyName} (${stage.displayName}).`,
+        text: `${founderName} founded the chronicle of ${dynastyName} as a ${originDef.name} (${stage.displayName}).`,
       },
     ],
     migrationLog: [],
@@ -451,18 +536,12 @@ export function migrateSaveData(
 // Compressed Portable Save Strings (lz-string)
 // ---------------------------------------------------------------------------
 
-/**
- * Serializes and compresses a `GameState` into a portable save string (`IDYN1:...`).
- */
 export function exportSaveString(state: GameState): string {
   const json = JSON.stringify(state);
   const compressed = LZString.compressToEncodedURIComponent(json);
   return `${SAVE_STRING_PREFIX}${compressed}`;
 }
 
-/**
- * Decompresses, parses, and runs forward schema migration on a portable save string.
- */
 export function importSaveString(
   encoded: string,
   migrations: readonly SaveMigration[] = DEFAULT_MIGRATIONS,
@@ -535,9 +614,6 @@ function toSlotRecord(slotKey: string, state: GameState): SaveSlotRecord {
   };
 }
 
-/**
- * Persists a `GameState` to IndexedDB under `slotKey` (defaults to `"autosave"`).
- */
 export async function saveToIndexedDB(
   state: GameState,
   slotKey: string = DEFAULT_AUTOSAVE_SLOT,
@@ -562,9 +638,6 @@ export async function saveToIndexedDB(
   });
 }
 
-/**
- * Writes an arbitrary raw record directly into IndexedDB (used for migration testing / legacy recovery).
- */
 export async function saveRawRecordToIndexedDB(
   slotKey: string,
   rawPayload: Record<string, unknown>,
@@ -596,10 +669,6 @@ export async function saveRawRecordToIndexedDB(
   });
 }
 
-/**
- * Loads a save slot from IndexedDB, automatically runs forward schema migrations,
- * and persists the upgraded state back if any migrations were applied.
- */
 export async function loadFromIndexedDB(
   slotKey: string = DEFAULT_AUTOSAVE_SLOT,
   migrations: readonly SaveMigration[] = DEFAULT_MIGRATIONS,
@@ -625,9 +694,6 @@ export async function loadFromIndexedDB(
   return result;
 }
 
-/**
- * Lists metadata for all saved slots in IndexedDB, newest first.
- */
 export async function listSaveSlots(): Promise<SaveSlotMeta[]> {
   const db = await openSaveDatabase();
 
@@ -647,9 +713,6 @@ export async function listSaveSlots(): Promise<SaveSlotMeta[]> {
   });
 }
 
-/**
- * Deletes a single save slot from IndexedDB.
- */
 export async function deleteSaveSlot(slotKey: string): Promise<void> {
   const db = await openSaveDatabase();
 
@@ -667,9 +730,6 @@ export async function deleteSaveSlot(slotKey: string): Promise<void> {
   });
 }
 
-/**
- * Clears all saves in IndexedDB.
- */
 export async function clearAllSaves(): Promise<void> {
   const db = await openSaveDatabase();
 

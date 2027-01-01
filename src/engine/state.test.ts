@@ -47,7 +47,7 @@ describe('state.ts — IndexedDB persistence & versioned save migration', () => 
     expect(await listSaveSlots()).toHaveLength(0);
   });
 
-  it('automatically migrates a legacy v0 save in IndexedDB to v1 and persists the upgrade', async () => {
+  it('automatically migrates a legacy v0 save in IndexedDB through v1 -> v2 and persists the upgrade', async () => {
     const legacyV0 = {
       seed: 'legacy-dynasty-0',
       dynastyName: 'House Ironwood',
@@ -66,25 +66,26 @@ describe('state.ts — IndexedDB persistence & versioned save migration', () => 
     expect(loaded).not.toBeNull();
     expect(loaded?.migrated).toBe(true);
     expect(loaded?.originalVersion).toBe(0);
-    expect(loaded?.finalVersion).toBe(1);
-    expect(loaded?.state.schemaVersion).toBe(1);
+    expect(loaded?.finalVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(loaded?.state.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(loaded?.state.character.currentAether).toBe('5e4');
     expect(loaded?.state.character.aetherRatePerYear).toBe('2.4e3');
-    expect(loaded?.state.migrationLog.length).toBeGreaterThan(0);
+    expect(loaded?.state.mortalWorld.hasAetherRoot).toBe(true);
+    expect(loaded?.state.migrationLog.length).toBeGreaterThanOrEqual(2);
 
-    // Second load should already be persisted at v1 with migrated === false
+    // Second load should already be persisted at current version with migrated === false
     const secondLoad = await loadFromIndexedDB('legacy-slot');
     expect(secondLoad?.migrated).toBe(false);
-    expect(secondLoad?.finalVersion).toBe(1);
+    expect(secondLoad?.finalVersion).toBe(CURRENT_SCHEMA_VERSION);
   });
 
-  it('supports sequential multi-step forward migrations (v0 -> v1 -> v2) and rejects future schemas', () => {
+  it('supports sequential multi-step forward migrations (v0 -> v1 -> v2 -> v3) and rejects future schemas', () => {
     const migrations: SaveMigration[] = [
       ...DEFAULT_MIGRATIONS,
       {
-        fromVersion: 1,
-        toVersion: 2,
-        description: 'Add hypothetical v2 dynasty renown field',
+        fromVersion: 2,
+        toVersion: 3,
+        description: 'Add hypothetical v3 dynasty renown field',
         migrate: (raw) => ({
           ...raw,
           renown: 100,
@@ -95,17 +96,17 @@ describe('state.ts — IndexedDB persistence & versioned save migration', () => 
     const res = migrateSaveData(
       { seed: 'chain-test', character: { realm: 1, subRealm: 1 } },
       migrations,
-      2,
+      3,
     );
 
     expect(res.migrated).toBe(true);
     expect(res.originalVersion).toBe(0);
-    expect(res.finalVersion).toBe(2);
-    expect(res.stepsApplied).toHaveLength(2);
+    expect(res.finalVersion).toBe(3);
+    expect(res.stepsApplied).toHaveLength(3);
     expect((res.state as unknown as { renown: number }).renown).toBe(100);
 
     expect(() =>
-      migrateSaveData({ schemaVersion: 99, seed: 'future' }, DEFAULT_MIGRATIONS, 1),
+      migrateSaveData({ schemaVersion: 99, seed: 'future' }, DEFAULT_MIGRATIONS, CURRENT_SCHEMA_VERSION),
     ).toThrow(SaveMigrationError);
   });
 

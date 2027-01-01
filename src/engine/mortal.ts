@@ -1,0 +1,1382 @@
+/**
+ * Phase 2 — Tier 0 Mortal World, Starting Life Origins, Founder Origin Relics,
+ * 5 Mortal-to-Immortal Awakening Pathways, Tier-0 Destiny Pity,
+ * Live Lifespan Clock, Strict Designated-Heir Rule, Zero Plot Armor & Dynasty Epitaph.
+ *
+ * Pure, deterministic TypeScript driven by `SeededRng` — zero UI coupling.
+ */
+
+import { accumulateQi, bn, parseBigNum, serializeBigNum, toNumber } from './bignum.ts';
+import { createRng, type SeededRng } from './prng.ts';
+import {
+  type FoundationGradeId,
+  getEraForRealm,
+  getMortalRankStats,
+  getStageStats,
+} from './realms.ts';
+import {
+  CHRONICLE_MAX_ENTRIES,
+  type CharacterSaveState,
+  type ChronicleCategory,
+  type ChronicleEntry,
+  type FounderOriginId,
+  type GameState,
+  type OriginRelicId,
+} from './state.ts';
+
+export type HeirLawId = 'eldest' | 'highest_talent' | 'chosen';
+
+export type AwakeningPathwayId =
+  | 'bloodline_inheritance'
+  | 'fated_treasure'
+  | 'forced_cleansing'
+  | 'body_path_shatter'
+  | 'forbidden_grafting';
+
+export type AetherRootQuality = 'none' | 'impure' | 'dual' | 'celestial' | 'mutant';
+
+export interface OriginDefinition {
+  readonly id: FounderOriginId;
+  readonly name: string;
+  readonly subtitle: string;
+  readonly startingAge: number;
+  readonly startsAscendant: boolean;
+  readonly startingRealm: number;
+  readonly startingMortalRank: number;
+  readonly startingGold: number;
+  readonly startingEstates: number;
+  readonly startingGuards: number;
+  readonly hasAetherRoot: boolean;
+  readonly rootQuality: AetherRootQuality;
+  readonly description: string;
+}
+
+export interface RelicDefinition {
+  readonly id: OriginRelicId;
+  readonly name: string;
+  readonly aspect: string;
+  readonly boon: string;
+  readonly drawback: string;
+}
+
+export interface PathwayDefinition {
+  readonly id: AwakeningPathwayId;
+  readonly name: string;
+  readonly shortLabel: string;
+  readonly description: string;
+  readonly requirementsText: string;
+}
+
+export interface FamilyMember {
+  readonly id: string;
+  readonly name: string;
+  readonly relation: 'spouse' | 'child';
+  readonly ageYears: number;
+  readonly maxLifespanYears: number;
+  readonly alive: boolean;
+  readonly causeOfDeath: string | null;
+  readonly hasAetherRoot: boolean;
+  readonly rootQuality: AetherRootQuality;
+  readonly martialRank: number;
+  readonly realm: number;
+  readonly subRealm: number;
+  readonly talentScore: number; // 1..100
+  readonly bornYear: number;
+}
+
+export interface AncestorMemorial {
+  readonly id: string;
+  readonly name: string;
+  readonly generation: number;
+  readonly title: string;
+  readonly bornYear: number;
+  readonly diedYear: number;
+  readonly ageAtDeath: number;
+  readonly peakRealm: number;
+  readonly peakSubRealm: number;
+  readonly peakMortalRank: number;
+  readonly causeOfDeath: string;
+  readonly epitaphLine: string;
+}
+
+export interface MortalWorldState {
+  readonly gold: number;
+  readonly estates: number;
+  readonly guards: number;
+  readonly mortalPrestige: number;
+  readonly martialProgress: number; // 0..100 toward next mortal rank
+  /** Hidden Tier-0 Destiny Pity meter (`0..100`). At 100, guarantees a Threshold Catalyst. */
+  readonly aetherResonance: number;
+  readonly catalystUnlocked: AwakeningPathwayId | null;
+  readonly hasAetherRoot: boolean;
+  readonly rootQuality: AetherRootQuality;
+  readonly activeCrisis: MortalCrisis | null;
+  readonly completedPathway: AwakeningPathwayId | null;
+}
+
+export interface MortalCrisis {
+  readonly id: string;
+  readonly title: string;
+  readonly kind: 'war' | 'famine' | 'plague' | 'bandits' | 'chasm_encounter' | 'catalyst';
+  readonly description: string;
+  readonly year: number;
+  readonly choices: readonly MortalCrisisChoice[];
+}
+
+export interface MortalCrisisChoice {
+  readonly id: string;
+  readonly label: string;
+  readonly hint: string;
+}
+
+export interface DynastyEpitaph {
+  readonly dynastyName: string;
+  readonly founderName: string;
+  readonly finalRulerName: string;
+  readonly yearsSurvived: number;
+  readonly generations: number;
+  readonly peakRealm: number;
+  readonly peakSubRealm: number;
+  readonly peakMortalRank: number;
+  readonly causeOfFall: string;
+  readonly origin: FounderOriginId;
+  readonly relic: OriginRelicId;
+  readonly hardcoreSolo: boolean;
+  readonly ancestorsCount: number;
+  readonly epitaphSummary: string;
+}
+
+export const STARTING_ORIGINS: readonly OriginDefinition[] = Object.freeze([
+  {
+    id: 'mortal_child',
+    name: 'Mortal Child',
+    subtitle: 'Commoner / Frontier Orphan',
+    startingAge: 10,
+    startsAscendant: false,
+    startingRealm: 0,
+    startingMortalRank: 1,
+    startingGold: 15,
+    startingEstates: 0,
+    startingGuards: 0,
+    hasAetherRoot: false,
+    rootQuality: 'none',
+    description:
+      'Begin in a humble frontier village with zero arcane power. Survive mortal hardship, master steel, and forge a gateway onto the Immortal Path.',
+  },
+  {
+    id: 'mortal_noble',
+    name: 'Mortal Noble Heir',
+    subtitle: 'Feudal House Scion',
+    startingAge: 16,
+    startsAscendant: false,
+    startingRealm: 0,
+    startingMortalRank: 2,
+    startingGold: 320,
+    startingEstates: 2,
+    startingGuards: 25,
+    hasAetherRoot: false,
+    rootQuality: 'none',
+    description:
+      'Command feudal estates, coin, and sworn retainers—yet remain completely mortal until your bloodline uncovers an Aether Vein or catalyst.',
+  },
+  {
+    id: 'wandering_prodigy',
+    name: 'Wandering Martial Prodigy',
+    subtitle: 'Mundane Blade Master',
+    startingAge: 18,
+    startsAscendant: false,
+    startingRealm: 0,
+    startingMortalRank: 3,
+    startingGold: 80,
+    startingEstates: 0,
+    startingGuards: 4,
+    hasAetherRoot: false,
+    rootQuality: 'none',
+    description:
+      'Start as a seasoned Knight/Duelist amid feudal border wars—closest to shattering mortal limits through flesh and blood.',
+  },
+  {
+    id: 'minor_order',
+    name: 'Initiate of a Minor Order',
+    subtitle: 'Threshold of Realm 1',
+    startingAge: 16,
+    startsAscendant: true,
+    startingRealm: 1,
+    startingMortalRank: 0,
+    startingGold: 150,
+    startingEstates: 1,
+    startingGuards: 10,
+    hasAetherRoot: true,
+    rootQuality: 'impure',
+    description:
+      'Step directly onto Realm 1 (Body Tempering) with an awakened Aether Root and modest order backing.',
+  },
+  {
+    id: 'immortal_born',
+    name: 'Immortal-Born Child',
+    subtitle: 'High-Realm Bloodline',
+    startingAge: 14,
+    startsAscendant: true,
+    startingRealm: 2,
+    startingMortalRank: 0,
+    startingGold: 900,
+    startingEstates: 3,
+    startingGuards: 40,
+    hasAetherRoot: true,
+    rootQuality: 'dual',
+    description:
+      'Born into an established arcane lineage with innate dual-element talent—skipping early mortality for immediate court intrigue.',
+  },
+]);
+
+export const ORIGIN_RELICS: readonly RelicDefinition[] = Object.freeze([
+  {
+    id: 'emerald_dew_vial',
+    name: 'Emerald Dew Vial',
+    aspect: 'Alchemy',
+    boon: 'Matures Spirit Herbs 100× faster and boosts Catalyst discovery.',
+    drawback: 'If exposed, triggers severe Treasure Karma.',
+  },
+  {
+    id: 'sovereign_mirror',
+    name: 'Cracked Sovereign Mirror',
+    aspect: 'Wealth',
+    boon: 'Duplicates coin, Aether Stones, or Artifacts for steep trade leverage.',
+    drawback: 'Costs Aether and lifespan on high-tier duplications.',
+  },
+  {
+    id: 'archmaster_ring',
+    name: "Withered Archmaster's Ring",
+    aspect: 'Mentor',
+    boon: 'Houses a dormant Soul Remnant who accelerates martial & arcane insight.',
+    drawback: 'Hides an agenda once it recovers 50% strength.',
+  },
+  {
+    id: 'rune_tablet',
+    name: 'Heaven-Defying Rune Tablet',
+    aspect: 'Comprehension',
+    boon: 'Boosts Law Comprehension, martial breakthroughs, and Aether Resonance.',
+    drawback: 'Invites harsher Heavenly Tribulations.',
+  },
+  {
+    id: 'slaughter_banner',
+    name: 'Crimson Slaughter Banner',
+    aspect: 'Dark Path',
+    boon: 'Extracts fallen enemy souls and accelerates Forbidden Grafting.',
+    drawback: 'Starts with permanent Blood Karma (+30).',
+  },
+  {
+    id: 'true_mortal',
+    name: 'True Mortal Origin',
+    aspect: 'Hardcore',
+    boon: 'Higher Heavenly Merit (+25) and a prestigious Dynasty Epitaph mark.',
+    drawback: 'Zero starting relic assistance.',
+  },
+]);
+
+export const AWAKENING_PATHWAYS: readonly PathwayDefinition[] = Object.freeze([
+  {
+    id: 'bloodline_inheritance',
+    name: 'Generational Aether Root Inheritance',
+    shortLabel: 'Bloodline Gamble',
+    description:
+      'Marry into arcane-touched lines and raise progeny until your designated Heir awakens a latent Aether Root.',
+    requirementsText: 'Designate a living Heir born with an Aether Root, then pass the torch.',
+  },
+  {
+    id: 'fated_treasure',
+    name: 'Fated Treasure Awakening',
+    shortLabel: 'Fated Treasure',
+    description:
+      'Consume a Celestial Spirit Fruit or Root-Ignition Elixir uncovered during expeditions or auctions.',
+    requirementsText: 'Unlock Fated Treasure catalyst (or reach 100% Destiny Resonance) + 120 Gold.',
+  },
+  {
+    id: 'forced_cleansing',
+    name: 'Forced Channel Cleansing',
+    shortLabel: 'Archmaster Oath',
+    description:
+      'Earn the favor or oath-debt of a passing High-Realm Archmaster who forcibly carves an Aether Root into your meridians.',
+    requirementsText: 'Mortal Prestige >= 45 (or Catalyst) + Will-Heart >= 50 (costs 25 Will-Heart).',
+  },
+  {
+    id: 'body_path_shatter',
+    name: 'Shattering Mortal Limits Through Flesh',
+    shortLabel: 'Body-Path Entry',
+    description:
+      'Push Peak Mortal Martial Grandmaster to the brink with Spirit Beast blood baths until your flesh cracks open Realm 1.',
+    requirementsText: 'Reach Rank 5 (Peak Martial Grandmaster) + 180 Gold (risks 15% lifespan burn).',
+  },
+  {
+    id: 'forbidden_grafting',
+    name: 'Forbidden / Unorthodox Grafting',
+    shortLabel: 'Forbidden Graft',
+    description:
+      'Fuse a slain Spirit Beast core or swear a Dark Pact for immediate entry onto Realm 1.',
+    requirementsText: 'Available anytime at Rank >= 2 (adds +45 Blood Karma, -20 Will-Heart, Cracked Foundation).',
+  },
+]);
+
+const FIRST_NAMES = [
+  'Alaric',
+  'Seraphina',
+  'Cassian',
+  'Lyra',
+  'Theron',
+  'Isolde',
+  'Garrick',
+  'Rowan',
+  'Valeria',
+  'Kaelen',
+  'Mira',
+  'Dorian',
+  'Vesper',
+  'Cedric',
+  'Elara',
+  'Soren',
+] as const;
+
+const SPOUSE_HOUSES = [
+  'House Ashbourne',
+  'House Veyra',
+  'House Thornwell',
+  'Silverbrook Lineage',
+  'Ironcrest Clan',
+  'Dawnspire Arcane House',
+] as const;
+
+export function getOriginDef(id: FounderOriginId): OriginDefinition {
+  return STARTING_ORIGINS.find((o) => o.id === id) ?? STARTING_ORIGINS[0]!;
+}
+
+export function getRelicDef(id: OriginRelicId): RelicDefinition {
+  return ORIGIN_RELICS.find((r) => r.id === id) ?? ORIGIN_RELICS[0]!;
+}
+
+export function createInitialMortalWorld(originId: FounderOriginId): MortalWorldState {
+  const origin = getOriginDef(originId);
+  return {
+    gold: origin.startingGold,
+    estates: origin.startingEstates,
+    guards: origin.startingGuards,
+    mortalPrestige: originId === 'mortal_noble' ? 25 : originId === 'wandering_prodigy' ? 15 : 5,
+    martialProgress: 0,
+    aetherResonance: origin.hasAetherRoot ? 100 : 0,
+    catalystUnlocked: null,
+    hasAetherRoot: origin.hasAetherRoot,
+    rootQuality: origin.rootQuality,
+    activeCrisis: null,
+    completedPathway: origin.startsAscendant ? 'bloodline_inheritance' : null,
+  };
+}
+
+function appendChronicle(
+  chronicle: readonly ChronicleEntry[],
+  year: number,
+  category: ChronicleCategory,
+  text: string,
+): readonly ChronicleEntry[] {
+  const next = [...chronicle, { year, category, text }];
+  return next.length > CHRONICLE_MAX_ENTRIES ? next.slice(-CHRONICLE_MAX_ENTRIES) : next;
+}
+
+/**
+ * Selects the designated living Heir automatically according to the active `HeirLawId`
+ * (or preserves the player's manually chosen living child under `'chosen'`).
+ */
+export function resolveDesignatedHeirId(
+  family: readonly FamilyMember[],
+  heirLaw: HeirLawId,
+  currentDesignatedId: string | null,
+): string | null {
+  const livingChildren = family.filter((m) => m.relation === 'child' && m.alive);
+  if (livingChildren.length === 0) return null;
+
+  if (heirLaw === 'chosen' && currentDesignatedId) {
+    const stillAlive = livingChildren.find((c) => c.id === currentDesignatedId);
+    if (stillAlive) return stillAlive.id;
+  }
+
+  if (heirLaw === 'highest_talent') {
+    const sorted = [...livingChildren].sort((a, b) => {
+      const rootDiff = (b.hasAetherRoot ? 1 : 0) - (a.hasAetherRoot ? 1 : 0);
+      if (rootDiff !== 0) return rootDiff;
+      if (b.talentScore !== a.talentScore) return b.talentScore - a.talentScore;
+      return b.ageYears - a.ageYears;
+    });
+    return sorted[0]?.id ?? null;
+  }
+
+  // Default: eldest living child
+  const eldest = [...livingChildren].sort((a, b) => b.ageYears - a.ageYears);
+  return eldest[0]?.id ?? null;
+}
+
+export function setHeirLaw(state: GameState, heirLaw: HeirLawId): GameState {
+  const designatedHeirId = resolveDesignatedHeirId(
+    state.family,
+    heirLaw,
+    state.character.designatedHeirId,
+  );
+  return {
+    ...state,
+    heirLaw,
+    character: {
+      ...state.character,
+      designatedHeirId,
+    },
+  };
+}
+
+export function designateHeir(state: GameState, childId: string): GameState {
+  const target = state.family.find(
+    (m) => m.id === childId && m.relation === 'child' && m.alive,
+  );
+  if (!target) return state;
+
+  return {
+    ...state,
+    heirLaw: 'chosen',
+    character: {
+      ...state.character,
+      designatedHeirId: target.id,
+    },
+    chronicle: appendChronicle(
+      state.chronicle,
+      state.worldYear,
+      'dynasty',
+      `${target.name} has been formally proclaimed Official Heir of ${state.dynastyName}.`,
+    ),
+  };
+}
+
+/**
+ * Permanently enshrines the fallen character in the Hall of Ancestors and transfers control
+ * strictly to the designated living Heir. If no living designated Heir exists (or Hardcore
+ * Solo-Founder is enabled), triggers true Game Over with a Dynasty Epitaph.
+ */
+export function handleCharacterDeath(state: GameState, causeOfDeath: string): GameState {
+  const fallen = state.character;
+  const stageLabel =
+    fallen.realm === 0
+      ? getMortalRankStats(Math.max(1, fallen.mortalRank)).displayName
+      : getStageStats(fallen.realm, Math.max(1, fallen.subRealm), fallen.foundation).displayName;
+
+  const memorial: AncestorMemorial = {
+    id: fallen.id,
+    name: fallen.name,
+    generation: state.generation,
+    title: stageLabel,
+    bornYear: Math.max(1, Math.round(state.worldYear - fallen.ageYears)),
+    diedYear: state.worldYear,
+    ageAtDeath: Math.round(fallen.ageYears),
+    peakRealm: fallen.realm,
+    peakSubRealm: fallen.subRealm,
+    peakMortalRank: fallen.mortalRank,
+    causeOfDeath,
+    epitaphLine: `Generation ${state.generation} · Fell at age ${Math.round(fallen.ageYears)} (${causeOfDeath}).`,
+  };
+
+  const nextAncestors = [...state.ancestors, memorial];
+  const peakRealm = Math.max(state.peakRealm, fallen.realm);
+  const peakSubRealm =
+    fallen.realm > state.peakRealm
+      ? fallen.subRealm
+      : fallen.realm === state.peakRealm
+        ? Math.max(state.peakSubRealm, fallen.subRealm)
+        : state.peakSubRealm;
+  const peakMortalRank = Math.max(state.peakMortalRank, fallen.mortalRank);
+
+  // Strict Heir Rule check
+  const heirId = state.hardcoreSolo
+    ? null
+    : resolveDesignatedHeirId(state.family, state.heirLaw, fallen.designatedHeirId);
+  const heir = heirId
+    ? state.family.find((m) => m.id === heirId && m.relation === 'child' && m.alive) ?? null
+    : null;
+
+  if (!heir) {
+    const fallReason = state.hardcoreSolo
+      ? `${fallen.name} perished (${causeOfDeath}) under the Hardcore Solo-Founder oath.`
+      : `${fallen.name} perished (${causeOfDeath}) with no living designated Heir to carry the flame.`;
+
+    const epitaph: DynastyEpitaph = {
+      dynastyName: state.dynastyName,
+      founderName: state.ancestors[0]?.name ?? fallen.name,
+      finalRulerName: fallen.name,
+      yearsSurvived: state.worldYear,
+      generations: state.generation,
+      peakRealm,
+      peakSubRealm,
+      peakMortalRank,
+      causeOfFall: fallReason,
+      origin: state.founderOrigin,
+      relic: state.originRelic,
+      hardcoreSolo: state.hardcoreSolo,
+      ancestorsCount: nextAncestors.length,
+      epitaphSummary: `${state.dynastyName} endured ${state.worldYear} years across ${state.generation} generation(s), reaching ${
+        peakRealm > 0
+          ? getStageStats(peakRealm, Math.max(1, peakSubRealm)).displayName
+          : getMortalRankStats(Math.max(1, peakMortalRank)).displayName
+      }.`,
+    };
+
+    return {
+      ...state,
+      gameOver: true,
+      epitaph,
+      peakRealm,
+      peakSubRealm,
+      peakMortalRank,
+      ancestors: nextAncestors,
+      chronicle: appendChronicle(
+        state.chronicle,
+        state.worldYear,
+        'dynasty',
+        `DYNASTY FALLEN: ${fallReason}`,
+      ),
+    };
+  }
+
+  // Transfer control strictly to the designated living Heir
+  const heirAwakens = heir.hasAetherRoot && heir.realm === 0;
+  const nextRealm = heirAwakens ? 1 : heir.realm;
+  const nextSubRealm = nextRealm > 0 ? Math.max(1, heir.subRealm) : 0;
+  const nextMortalRank = nextRealm === 0 ? Math.max(1, heir.martialRank) : 0;
+  const nextFoundation: FoundationGradeId =
+    heir.rootQuality === 'celestial' || heir.rootQuality === 'mutant' ? 'earth' : 'mortal';
+
+  const stage =
+    nextRealm === 0
+      ? getMortalRankStats(nextMortalRank)
+      : getStageStats(nextRealm, nextSubRealm, nextFoundation);
+
+  const nextCharacter: CharacterSaveState = {
+    id: heir.id,
+    name: heir.name,
+    ageYears: heir.ageYears,
+    maxLifespanYears: serializeBigNum(stage.maxLifespanYears),
+    realm: nextRealm,
+    subRealm: nextSubRealm,
+    mortalRank: nextMortalRank,
+    foundation: nextFoundation,
+    currentAether: '0',
+    aetherRatePerYear: nextRealm > 0 ? serializeBigNum(bn(1200)) : '0',
+    willHeart: 80,
+    heavenlyMerit: Math.round(fallen.heavenlyMerit * 0.5),
+    bloodKarma: Math.round(fallen.bloodKarma * 0.35),
+    designatedHeirId: null,
+  };
+
+  // Remaining living family members stay in the house roster (removing the newly crowned heir from child slot)
+  const remainingFamily = state.family.filter((m) => m.id !== heir.id && m.relation !== 'spouse');
+
+  const chronicleMsg = heirAwakens
+    ? `${fallen.name} perished (${causeOfDeath}). Control transfers to Generation ${state.generation + 1} Heir ${heir.name}, whose latent ${heir.rootQuality} Aether Root ignites — stepping onto Realm 1 (Body Tempering)!`
+    : `${fallen.name} perished (${causeOfDeath}). Control transfers strictly to Generation ${state.generation + 1} Heir ${heir.name} (${stage.displayName}).`;
+
+  return {
+    ...state,
+    generation: state.generation + 1,
+    era: nextRealm === 0 ? 0 : getEraForRealm(nextRealm).id,
+    peakRealm: Math.max(peakRealm, nextRealm),
+    peakSubRealm: nextRealm > peakRealm ? nextSubRealm : peakSubRealm,
+    peakMortalRank: Math.max(peakMortalRank, nextMortalRank),
+    character: nextCharacter,
+    family: remainingFamily,
+    ancestors: nextAncestors,
+    mortalWorld: {
+      ...state.mortalWorld,
+      hasAetherRoot: heir.hasAetherRoot,
+      rootQuality: heir.rootQuality,
+      martialProgress: 0,
+      completedPathway: heirAwakens ? 'bloodline_inheritance' : state.mortalWorld.completedPathway,
+      activeCrisis: null,
+    },
+    chronicle: appendChronicle(state.chronicle, state.worldYear, 'dynasty', chronicleMsg),
+  };
+}
+
+/**
+ * Trains Tier 0 Mortal Martial Arts (Novice -> Peak Martial Grandmaster) and accumulates
+ * hidden Tier-0 Destiny Pity (`aetherResonance`).
+ */
+export function trainMortalMartialArts(state: GameState): GameState {
+  if (state.gameOver || state.character.realm > 0) return state;
+
+  const rng = createRng(state.seed, state.rngState);
+  const relicBonus =
+    state.originRelic === 'archmaster_ring' || state.originRelic === 'rune_tablet' ? 12 : 0;
+  const gain = rng.int(22, 36) + relicBonus;
+  const resonanceGain = rng.int(8, 14) + (state.originRelic === 'rune_tablet' ? 5 : 0);
+
+  let nextRank = state.character.mortalRank;
+  let nextProgress = state.mortalWorld.martialProgress + gain;
+  let chronicle = state.chronicle;
+  let nextMaxLifespan = state.character.maxLifespanYears;
+
+  if (nextRank < 5 && nextProgress >= 100) {
+    nextRank += 1;
+    nextProgress -= 100;
+    const rankStats = getMortalRankStats(nextRank);
+    nextMaxLifespan = serializeBigNum(rankStats.maxLifespanYears);
+    chronicle = appendChronicle(
+      chronicle,
+      state.worldYear,
+      'breakthrough',
+      `${state.character.name} ascended the mundane ladder to ${rankStats.displayName} (BP ${rankStats.combatPower.m.toFixed(0)}e${rankStats.combatPower.e}).`,
+    );
+  } else if (nextRank === 5) {
+    nextProgress = 100;
+    chronicle = appendChronicle(
+      chronicle,
+      state.worldYear,
+      'milestone',
+      `${state.character.name} honed Peak Martial Grandmaster techniques—feeling the unbridgeable chasm before True Ascension.`,
+    );
+  } else {
+    chronicle = appendChronicle(
+      chronicle,
+      state.worldYear,
+      'milestone',
+      `${state.character.name} drilled blade and body arts (+${gain}% toward next mortal rank).`,
+    );
+  }
+
+  const nextResonance = Math.min(100, state.mortalWorld.aetherResonance + resonanceGain);
+  const catalystUnlocked =
+    state.mortalWorld.catalystUnlocked ??
+    (nextResonance >= 100 ? 'fated_treasure' : null);
+
+  if (catalystUnlocked && !state.mortalWorld.catalystUnlocked) {
+    chronicle = appendChronicle(
+      chronicle,
+      state.worldYear,
+      'milestone',
+      `DESTINY CATALYST: Years of mortal striving stirred Aether Resonance — a Fated Treasure Awakening rumor reached ${state.dynastyName}!`,
+    );
+  }
+
+  return advancePrologueTime(
+    {
+      ...state,
+      rngState: rng.getState(),
+      peakMortalRank: Math.max(state.peakMortalRank, nextRank),
+      character: {
+        ...state.character,
+        mortalRank: nextRank,
+        maxLifespanYears: nextMaxLifespan,
+      },
+      mortalWorld: {
+        ...state.mortalWorld,
+        martialProgress: nextProgress,
+        mortalPrestige: state.mortalWorld.mortalPrestige + 4,
+        aetherResonance: nextResonance,
+        catalystUnlocked,
+      },
+      chronicle,
+    },
+    0.5,
+  );
+}
+
+/**
+ * Arranges a marriage alliance (optionally targeting a minor arcane house for higher
+ * chance of birthing an Heir with a latent Aether Root).
+ */
+export function seekMarriageAlliance(state: GameState, arcaneHouse: boolean): GameState {
+  if (state.gameOver) return state;
+  const cost = arcaneHouse ? 120 : 25;
+  if (state.mortalWorld.gold < cost) return state;
+
+  const existingSpouse = state.family.find((m) => m.relation === 'spouse' && m.alive);
+  if (existingSpouse) return state;
+
+  const rng = createRng(state.seed, state.rngState);
+  const spouseName = `${rng.pick(FIRST_NAMES)} of ${rng.pick(SPOUSE_HOUSES)}`;
+  const hasRoot = arcaneHouse ? rng.chance(0.65) : rng.chance(0.15);
+  const spouse: FamilyMember = {
+    id: `spouse-${state.worldYear}-${rng.int(100, 999)}`,
+    name: spouseName,
+    relation: 'spouse',
+    ageYears: Math.max(16, Math.round(state.character.ageYears + rng.int(-3, 3))),
+    maxLifespanYears: hasRoot ? 115 : 82,
+    alive: true,
+    causeOfDeath: null,
+    hasAetherRoot: hasRoot,
+    rootQuality: hasRoot ? (arcaneHouse ? 'dual' : 'impure') : 'none',
+    martialRank: rng.int(1, 3),
+    realm: 0,
+    subRealm: 0,
+    talentScore: hasRoot ? rng.int(65, 92) : rng.int(25, 60),
+    bornYear: Math.max(1, state.worldYear - 18),
+  };
+
+  const resonanceGain = arcaneHouse ? 20 : 8;
+  const nextResonance = Math.min(100, state.mortalWorld.aetherResonance + resonanceGain);
+
+  return {
+    ...state,
+    rngState: rng.getState(),
+    family: [...state.family, spouse],
+    mortalWorld: {
+      ...state.mortalWorld,
+      gold: state.mortalWorld.gold - cost,
+      mortalPrestige: state.mortalWorld.mortalPrestige + (arcaneHouse ? 15 : 5),
+      aetherResonance: nextResonance,
+      catalystUnlocked:
+        state.mortalWorld.catalystUnlocked ?? (nextResonance >= 100 ? 'fated_treasure' : null),
+    },
+    chronicle: appendChronicle(
+      state.chronicle,
+      state.worldYear,
+      'dynasty',
+      `${state.character.name} wed ${spouseName}${hasRoot ? ' (carries a latent Aether Root bloodline!)' : ''}.`,
+    ),
+  };
+}
+
+/**
+ * Raises a new child with a living spouse; inherits Aether Root probability boosted by
+ * spouse lineage, arcane origin, and hidden Tier-0 Destiny Pity.
+ */
+export function sireProgeny(state: GameState): GameState {
+  if (state.gameOver) return state;
+  const spouse = state.family.find((m) => m.relation === 'spouse' && m.alive);
+  if (!spouse) return state;
+
+  const rng = createRng(state.seed, state.rngState);
+  const childName = `${rng.pick(FIRST_NAMES)} ${state.dynastyName.replace(/^House\s+/i, '')}`;
+
+  // Tier-0 Destiny Pity boosts child Aether Root chance so bloodlines don't stall endlessly
+  const pityBonus = state.mortalWorld.aetherResonance / 200; // up to +0.50
+  const baseRootChance =
+    (spouse.hasAetherRoot ? 0.45 : 0.14) +
+    (state.mortalWorld.hasAetherRoot ? 0.35 : 0) +
+    pityBonus;
+  const hasRoot = rng.chance(Math.min(0.95, baseRootChance));
+  const rootQuality: AetherRootQuality = !hasRoot
+    ? 'none'
+    : rng.chance(0.15)
+      ? 'celestial'
+      : rng.chance(0.4)
+        ? 'dual'
+        : 'impure';
+
+  const child: FamilyMember = {
+    id: `child-${state.worldYear}-${rng.int(1000, 9999)}`,
+    name: childName,
+    relation: 'child',
+    ageYears: 0,
+    maxLifespanYears: hasRoot ? 120 : 80,
+    alive: true,
+    causeOfDeath: null,
+    hasAetherRoot: hasRoot,
+    rootQuality,
+    martialRank: 1,
+    realm: 0,
+    subRealm: 0,
+    talentScore: hasRoot ? rng.int(70, 98) : rng.int(20, 65),
+    bornYear: state.worldYear,
+  };
+
+  const nextFamily = [...state.family, child];
+  const nextHeirId = resolveDesignatedHeirId(
+    nextFamily,
+    state.heirLaw,
+    state.character.designatedHeirId,
+  );
+
+  return {
+    ...state,
+    rngState: rng.getState(),
+    family: nextFamily,
+    character: {
+      ...state.character,
+      designatedHeirId: nextHeirId,
+    },
+    mortalWorld: {
+      ...state.mortalWorld,
+      aetherResonance: Math.min(100, state.mortalWorld.aetherResonance + 12),
+    },
+    chronicle: appendChronicle(
+      state.chronicle,
+      state.worldYear,
+      'dynasty',
+      `A child, ${childName}, was born to ${state.dynastyName}${
+        hasRoot ? ` — blessed with a ${rootQuality} Aether Root!` : ' (mortal constitution).'
+      }`,
+    ),
+  };
+}
+
+/**
+ * Embarks on a frontier expedition to gather coin, prestige, and uncover a Threshold Catalyst.
+ */
+export function launchFrontierExpedition(state: GameState): GameState {
+  if (state.gameOver) return state;
+
+  const rng = createRng(state.seed, state.rngState);
+  const goldFound = rng.int(45, 115) + (state.originRelic === 'sovereign_mirror' ? 40 : 0);
+  const resonanceGain = rng.int(18, 28) + (state.originRelic === 'emerald_dew_vial' ? 12 : 0);
+  const nextResonance = Math.min(100, state.mortalWorld.aetherResonance + resonanceGain);
+
+  let catalyst = state.mortalWorld.catalystUnlocked;
+  let msg = `Frontier expedition returned with +${goldFound} Gold and heightened Aether Resonance (${nextResonance}%).`;
+
+  if (!catalyst && (nextResonance >= 100 || rng.chance(0.28))) {
+    catalyst = rng.chance(0.55) ? 'fated_treasure' : 'forced_cleansing';
+    msg =
+      catalyst === 'fated_treasure'
+        ? `EXPEDITION DISCOVERY: Found tracks to a Celestial Spirit Fruit (+${goldFound} Gold)! Fated Treasure Awakening unlocked.`
+        : `EXPEDITION ENCOUNTER: Aided a wounded High-Realm Archmaster (+${goldFound} Gold)! Forced Channel Cleansing unlocked.`;
+  }
+
+  return advancePrologueTime(
+    {
+      ...state,
+      rngState: rng.getState(),
+      mortalWorld: {
+        ...state.mortalWorld,
+        gold: state.mortalWorld.gold + goldFound,
+        mortalPrestige: state.mortalWorld.mortalPrestige + 8,
+        aetherResonance: nextResonance,
+        catalystUnlocked: catalyst,
+      },
+      chronicle: appendChronicle(state.chronicle, state.worldYear, 'milestone', msg),
+    },
+    1,
+  );
+}
+
+/**
+ * Attempts one of the 5 Mortal-to-Immortal Awakening Pathways to cross the chasm into Realm 1.
+ */
+export function attemptAwakeningPathway(
+  state: GameState,
+  pathway: AwakeningPathwayId,
+): { state: GameState; succeeded: boolean; reason: string } {
+  if (state.gameOver) {
+    return { state, succeeded: false, reason: 'Dynasty has already fallen.' };
+  }
+  if (state.character.realm > 0) {
+    return { state, succeeded: false, reason: 'Already on the Immortal Path.' };
+  }
+
+  const promoteToRealm1 = (
+    base: GameState,
+    foundation: FoundationGradeId,
+    rootQuality: AetherRootQuality,
+    willDelta: number,
+    karmaDelta: number,
+    goldCost: number,
+    ageBurnYears: number,
+    narrative: string,
+  ): GameState => {
+    const stage = getStageStats(1, 1, foundation);
+    const nextChar: CharacterSaveState = {
+      ...base.character,
+      ageYears: base.character.ageYears + ageBurnYears,
+      maxLifespanYears: serializeBigNum(stage.maxLifespanYears),
+      realm: 1,
+      subRealm: 1,
+      mortalRank: 0,
+      foundation,
+      currentAether: '0',
+      aetherRatePerYear: serializeBigNum(bn(1200)),
+      willHeart: Math.max(0, Math.min(100, base.character.willHeart + willDelta)),
+      bloodKarma: Math.max(0, base.character.bloodKarma + karmaDelta),
+    };
+
+    return {
+      ...base,
+      era: getEraForRealm(1).id,
+      peakRealm: Math.max(base.peakRealm, 1),
+      peakSubRealm: Math.max(base.peakSubRealm, 1),
+      character: nextChar,
+      mortalWorld: {
+        ...base.mortalWorld,
+        gold: Math.max(0, base.mortalWorld.gold - goldCost),
+        hasAetherRoot: true,
+        rootQuality,
+        completedPathway: pathway,
+      },
+      chronicle: appendChronicle(base.chronicle, base.worldYear, 'breakthrough', narrative),
+    };
+  };
+
+  switch (pathway) {
+    case 'bloodline_inheritance': {
+      const heirId = resolveDesignatedHeirId(
+        state.family,
+        state.heirLaw,
+        state.character.designatedHeirId,
+      );
+      const heir = state.family.find((m) => m.id === heirId && m.alive);
+      if (!heir || !heir.hasAetherRoot) {
+        return {
+          state,
+          succeeded: false,
+          reason: 'Requires a living designated Heir born with a latent Aether Root.',
+        };
+      }
+      const next = handleCharacterDeath(state, 'Abdicated & passed the torch to an awakened Heir');
+      return {
+        state: next,
+        succeeded: true,
+        reason: `${heir.name} inherited the dynasty and ignited Realm 1!`,
+      };
+    }
+
+    case 'fated_treasure': {
+      const unlocked =
+        state.mortalWorld.catalystUnlocked === 'fated_treasure' ||
+        state.mortalWorld.aetherResonance >= 100;
+      if (!unlocked || state.mortalWorld.gold < 120) {
+        return {
+          state,
+          succeeded: false,
+          reason: 'Requires Fated Treasure catalyst (or 100% Destiny Resonance) and 120 Gold.',
+        };
+      }
+      const next = promoteToRealm1(
+        state,
+        'earth',
+        'dual',
+        5,
+        0,
+        120,
+        0,
+        `FATED TREASURE AWAKENING: ${state.character.name} consumed a Celestial Spirit Fruit, forcibly igniting an Earth-grade Aether Root and crossing into Realm 1 (Body Tempering)!`,
+      );
+      return { state: next, succeeded: true, reason: 'Awakened via Fated Treasure!' };
+    }
+
+    case 'forced_cleansing': {
+      const eligible =
+        state.mortalWorld.catalystUnlocked === 'forced_cleansing' ||
+        state.mortalWorld.mortalPrestige >= 45;
+      if (!eligible || state.character.willHeart < 50) {
+        return {
+          state,
+          succeeded: false,
+          reason: 'Requires Mortal Prestige >= 45 (or Catalyst) and Will-Heart >= 50.',
+        };
+      }
+      const next = promoteToRealm1(
+        state,
+        'mortal',
+        'impure',
+        -25,
+        0,
+        0,
+        0,
+        `FORCED CHANNEL CLEANSING: A passing Archmaster defied World-Will to carve an Aether Root into ${state.character.name} in an agonizing baptism — stepping onto Realm 1 (Body Tempering)!`,
+      );
+      return { state: next, succeeded: true, reason: 'Awakened via Forced Channel Cleansing!' };
+    }
+
+    case 'body_path_shatter': {
+      if (state.character.mortalRank < 5 || state.mortalWorld.gold < 180) {
+        return {
+          state,
+          succeeded: false,
+          reason: 'Requires Rank 5 (Peak Martial Grandmaster) and 180 Gold for Spirit Beast blood baths.',
+        };
+      }
+      const next = promoteToRealm1(
+        state,
+        'earth',
+        'mutant',
+        10,
+        0,
+        180,
+        5,
+        `BODY-PATH SHATTERING: ${state.character.name} pushed Peak Martial Grandmaster flesh past mortal limits in Spirit Beast blood baths, cracking open Realm 1 (Body Tempering)!`,
+      );
+      return { state: next, succeeded: true, reason: 'Shattered mortal limits through flesh!' };
+    }
+
+    case 'forbidden_grafting': {
+      if (state.character.mortalRank < 2) {
+        return {
+          state,
+          succeeded: false,
+          reason: 'Requires at least Mortal Rank 2 (Footman) to survive Forbidden Grafting.',
+        };
+      }
+      const next = promoteToRealm1(
+        state,
+        'cracked',
+        'impure',
+        -20,
+        45,
+        0,
+        0,
+        `FORBIDDEN GRAFTING: ${state.character.name} fused a slain Spirit Beast core onto their meridians — stepping onto Realm 1 with a Cracked Foundation and +45 Blood Karma.`,
+      );
+      return { state: next, succeeded: true, reason: 'Entered Realm 1 via Forbidden Grafting!' };
+    }
+  }
+}
+
+function maybeGenerateMortalCrisis(state: GameState, rng: SeededRng): MortalCrisis | null {
+  if (state.character.realm > 0 || state.mortalWorld.activeCrisis) return state.mortalWorld.activeCrisis;
+
+  const crisisRoll =
+    state.storyteller === 'ruthless' ? 0.42 : state.storyteller === 'chaotic' ? 0.36 : 0.26;
+  if (!rng.chance(crisisRoll)) return null;
+
+  const kind = rng.pick(['war', 'famine', 'plague', 'bandits', 'chasm_encounter'] as const);
+  const id = `crisis-${state.worldYear}-${rng.int(100, 999)}`;
+
+  switch (kind) {
+    case 'war':
+      return {
+        id,
+        kind,
+        year: state.worldYear,
+        title: 'Feudal Border War',
+        description:
+          'A neighboring warlord levies armies across the frontier, threatening estates and levies alike.',
+        choices: [
+          { id: 'rally', label: 'Lead the Retainers Personally', hint: '+Prestige & Resonance, real death risk' },
+          { id: 'tribute', label: 'Pay War Tribute (60 Gold)', hint: 'Safe if affordable, -60 Gold' },
+        ],
+      };
+    case 'plague':
+      return {
+        id,
+        kind,
+        year: state.worldYear,
+        title: 'Winter Fever Plague',
+        description:
+          'A virulent fever sweeps the valley. Without plot armor, no noble or heir is immune.',
+        choices: [
+          { id: 'apothecaries', label: 'Hire Apothecaries (50 Gold)', hint: 'Reduces household mortality' },
+          { id: 'endure', label: 'Seal the Gates & Endure', hint: 'Free, higher family mortality risk' },
+        ],
+      };
+    case 'famine':
+      return {
+        id,
+        kind,
+        year: state.worldYear,
+        title: 'Harvest Failure & Famine',
+        description:
+          'Drought scorches the feudal granaries. Starving refugees march past the estate.',
+        choices: [
+          { id: 'relief', label: 'Open Granaries (40 Gold)', hint: '+10 Heavenly Merit, +10 Resonance' },
+          { id: 'hoard', label: 'Guard the Vaults', hint: 'Keep Gold, -5 Will-Heart' },
+        ],
+      };
+    case 'bandits':
+      return {
+        id,
+        kind,
+        year: state.worldYear,
+        title: 'Ironwolf Bandit Raid',
+        description: 'Mounted raiders strike a trade caravan flying your house colors.',
+        choices: [
+          { id: 'ambush', label: 'Counter-Ambush the Raiders', hint: '+Gold & Martial XP, minor injury risk' },
+          { id: 'yield', label: 'Abandon the Caravan', hint: 'Zero casualties, -35 Gold' },
+        ],
+      };
+    case 'chasm_encounter':
+      return {
+        id,
+        kind,
+        year: state.worldYear,
+        title: 'The Unbridgeable Chasm',
+        description:
+          'A lone Realm 1 Layer 1 rogue ascendant demands tribute at the gate. Even a Peak Martial Grandmaster cannot pierce an Aether Barrier.',
+        choices: [
+          { id: 'kneel', label: 'Offer Respect & Tribute (50 Gold)', hint: 'Survive and gain +15 Aether Resonance' },
+          { id: 'defy', label: 'Draw Mundane Steel in Defiance', hint: 'Near-certain fatal blow without Ascendant power' },
+        ],
+      };
+  }
+}
+
+/**
+ * Resolves the active Mortal World crisis deterministically with Zero Plot Armor.
+ */
+export function resolveMortalCrisis(state: GameState, choiceId: string): GameState {
+  const crisis = state.mortalWorld.activeCrisis;
+  if (!crisis || state.gameOver) return state;
+
+  const rng = createRng(state.seed, state.rngState);
+  let next: GameState = {
+    ...state,
+    rngState: rng.getState(),
+    mortalWorld: {
+      ...state.mortalWorld,
+      activeCrisis: null,
+    },
+  };
+
+  if (crisis.kind === 'chasm_encounter' && choiceId === 'defy') {
+    const survived = state.character.mortalRank >= 5 && rng.chance(0.15);
+    if (!survived) {
+      return handleCharacterDeath(
+        next,
+        'Slain in one strike across the Mortal Chasm by a Realm 1 Ascendant',
+      );
+    }
+    return {
+      ...next,
+      rngState: rng.getState(),
+      mortalWorld: {
+        ...next.mortalWorld,
+        aetherResonance: Math.min(100, next.mortalWorld.aetherResonance + 30),
+        mortalPrestige: next.mortalWorld.mortalPrestige + 20,
+      },
+      chronicle: appendChronicle(
+        next.chronicle,
+        next.worldYear,
+        'war',
+        `${next.character.name} barely survived defying a Realm 1 Ascendant, gaining +30% Aether Resonance!`,
+      ),
+    };
+  }
+
+  if (crisis.kind === 'chasm_encounter') {
+    return {
+      ...next,
+      mortalWorld: {
+        ...next.mortalWorld,
+        gold: Math.max(0, next.mortalWorld.gold - 50),
+        aetherResonance: Math.min(100, next.mortalWorld.aetherResonance + 15),
+      },
+      chronicle: appendChronicle(
+        next.chronicle,
+        next.worldYear,
+        'milestone',
+        `Paid tribute to the Realm 1 Ascendant and studied their Aether aura (+15% Resonance).`,
+      ),
+    };
+  }
+
+  if (crisis.kind === 'war') {
+    if (choiceId === 'rally') {
+      const deathRisk = Math.max(0.06, 0.24 - state.character.mortalRank * 0.03);
+      if (rng.chance(deathRisk)) {
+        return handleCharacterDeath(next, 'Fell on the field during a Feudal Border War');
+      }
+      return {
+        ...next,
+        rngState: rng.getState(),
+        mortalWorld: {
+          ...next.mortalWorld,
+          gold: next.mortalWorld.gold + 70,
+          mortalPrestige: next.mortalWorld.mortalPrestige + 15,
+          aetherResonance: Math.min(100, next.mortalWorld.aetherResonance + 12),
+        },
+        chronicle: appendChronicle(
+          next.chronicle,
+          next.worldYear,
+          'war',
+          `Victory in the Feudal Border War (+70 Gold, +15 Prestige).`,
+        ),
+      };
+    }
+    return {
+      ...next,
+      mortalWorld: {
+        ...next.mortalWorld,
+        gold: Math.max(0, next.mortalWorld.gold - 60),
+      },
+      chronicle: appendChronicle(
+        next.chronicle,
+        next.worldYear,
+        'war',
+        `Paid 60 Gold war tribute to spare ${next.dynastyName} from siege.`,
+      ),
+    };
+  }
+
+  if (crisis.kind === 'plague') {
+    const hiredHelp = choiceId === 'apothecaries' && next.mortalWorld.gold >= 50;
+    const goldAfter = hiredHelp ? next.mortalWorld.gold - 50 : next.mortalWorld.gold;
+    const mortalityChance = hiredHelp ? 0.08 : 0.28;
+
+    let chronicle = next.chronicle;
+    const updatedFamily = next.family.map((m) => {
+      if (!m.alive) return m;
+      if (rng.chance(mortalityChance)) {
+        chronicle = appendChronicle(
+          chronicle,
+          next.worldYear,
+          'dynasty',
+          `PLAGUE TRAGEDY: ${m.name} succumbed to the Winter Fever Plague.`,
+        );
+        return { ...m, alive: false, causeOfDeath: 'Winter Fever Plague' };
+      }
+      return m;
+    });
+
+    const nextHeirId = resolveDesignatedHeirId(
+      updatedFamily,
+      next.heirLaw,
+      next.character.designatedHeirId,
+    );
+
+    next = {
+      ...next,
+      rngState: rng.getState(),
+      family: updatedFamily,
+      character: { ...next.character, designatedHeirId: nextHeirId },
+      mortalWorld: { ...next.mortalWorld, gold: goldAfter },
+      chronicle,
+    };
+
+    if (rng.chance(hiredHelp ? 0.03 : 0.14)) {
+      return handleCharacterDeath(next, 'Winter Fever Plague');
+    }
+    return next;
+  }
+
+  if (crisis.kind === 'famine') {
+    if (choiceId === 'relief' && next.mortalWorld.gold >= 40) {
+      return {
+        ...next,
+        character: { ...next.character, heavenlyMerit: next.character.heavenlyMerit + 10 },
+        mortalWorld: {
+          ...next.mortalWorld,
+          gold: next.mortalWorld.gold - 40,
+          aetherResonance: Math.min(100, next.mortalWorld.aetherResonance + 10),
+        },
+        chronicle: appendChronicle(
+          next.chronicle,
+          next.worldYear,
+          'milestone',
+          `Opened granaries during the famine (+10 Heavenly Merit, +10% Resonance).`,
+        ),
+      };
+    }
+    return {
+      ...next,
+      character: { ...next.character, willHeart: Math.max(0, next.character.willHeart - 5) },
+      chronicle: appendChronicle(
+        next.chronicle,
+        next.worldYear,
+        'milestone',
+        `Guarded the vaults through the famine (-5 Will-Heart).`,
+      ),
+    };
+  }
+
+  // Bandits
+  if (choiceId === 'ambush') {
+    return {
+      ...next,
+      mortalWorld: {
+        ...next.mortalWorld,
+        gold: next.mortalWorld.gold + 55,
+        martialProgress: Math.min(100, next.mortalWorld.martialProgress + 15),
+      },
+      chronicle: appendChronicle(
+        next.chronicle,
+        next.worldYear,
+        'war',
+        `Routed the Ironwolf raiders (+55 Gold, +15% Martial Mastery).`,
+      ),
+    };
+  }
+
+  return {
+    ...next,
+    mortalWorld: { ...next.mortalWorld, gold: Math.max(0, next.mortalWorld.gold - 35) },
+    chronicle: appendChronicle(
+      next.chronicle,
+      next.worldYear,
+      'war',
+      `Abandoned the caravan to Ironwolf raiders (-35 Gold).`,
+    ),
+  };
+}
+
+/**
+ * Advances the prologue lifespan clock by `deltaYears` (e.g. `0.25`, `1`, `5`).
+ * Updates character aging, family aging & natural mortality, passive income,
+ * Aether accumulation (if Ascendant), and rolls Mortal World crises.
+ */
+export function advancePrologueTime(state: GameState, deltaYears: number): GameState {
+  if (state.gameOver || deltaYears <= 0) return state;
+
+  const rng = createRng(state.seed, state.rngState);
+  const nextWorldYear = Number((state.worldYear + deltaYears).toFixed(2));
+  const nextAge = Number((state.character.ageYears + deltaYears).toFixed(2));
+  const maxLifespanNum = toNumber(parseBigNum(state.character.maxLifespanYears));
+
+  // Age living family members (zero plot armor — natural old age kills them permanently)
+  let chronicle = state.chronicle;
+  const nextFamily = state.family.map((member) => {
+    if (!member.alive) return member;
+    const aged = Number((member.ageYears + deltaYears).toFixed(2));
+    if (aged >= member.maxLifespanYears) {
+      chronicle = appendChronicle(
+        chronicle,
+        Math.floor(nextWorldYear),
+        'dynasty',
+        `${member.name} passed away of old age at ${Math.floor(aged)} years.`,
+      );
+      return { ...member, ageYears: aged, alive: false, causeOfDeath: 'Old Age' };
+    }
+    return { ...member, ageYears: aged };
+  });
+
+  const nextHeirId = resolveDesignatedHeirId(
+    nextFamily,
+    state.heirLaw,
+    state.character.designatedHeirId,
+  );
+
+  // Passive estate income & Aether accumulation if Ascendant
+  const income = Math.round((state.mortalWorld.estates * 22 + 8) * deltaYears);
+  let nextAether = state.character.currentAether;
+  if (state.character.realm > 0) {
+    const cur = parseBigNum(state.character.currentAether);
+    const rate = parseBigNum(state.character.aetherRatePerYear);
+    nextAether = serializeBigNum(accumulateQi(cur, rate, deltaYears));
+  }
+
+  let nextState: GameState = {
+    ...state,
+    rngState: rng.getState(),
+    worldYear: Math.floor(nextWorldYear),
+    worldDay: Math.max(1, Math.min(365, Math.round((nextWorldYear % 1) * 365) || 1)),
+    character: {
+      ...state.character,
+      ageYears: nextAge,
+      currentAether: nextAether,
+      designatedHeirId: nextHeirId,
+    },
+    family: nextFamily,
+    mortalWorld: {
+      ...state.mortalWorld,
+      gold: state.mortalWorld.gold + income,
+    },
+    chronicle,
+  };
+
+  // Check active character lifespan expiration
+  if (nextAge >= maxLifespanNum) {
+    return handleCharacterDeath(nextState, 'Lifespan Exhausted (Old Age)');
+  }
+
+  // Roll a Mortal World crisis if still Tier 0 and no crisis is active
+  if (nextState.character.realm === 0 && !nextState.mortalWorld.activeCrisis && deltaYears >= 1) {
+    const crisis = maybeGenerateMortalCrisis(nextState, rng);
+    nextState = {
+      ...nextState,
+      rngState: rng.getState(),
+      mortalWorld: {
+        ...nextState.mortalWorld,
+        activeCrisis: crisis,
+      },
+    };
+  }
+
+  return nextState;
+}
