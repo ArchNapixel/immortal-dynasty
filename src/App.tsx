@@ -68,9 +68,10 @@ import {
 
 import { CraftingHall } from './ui/CraftingHall.tsx';
 import { DuelArena } from './ui/DuelArena.tsx';
+import { DynastyHall } from './ui/DynastyHall.tsx';
 import { WarRoom } from './ui/WarRoom.tsx';
 
-type ActiveTab = 'chronicle' | 'duel' | 'war' | 'crafting' | 'explorer';
+type ActiveTab = 'chronicle' | 'duel' | 'war' | 'crafting' | 'dynasty' | 'explorer';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('chronicle');
@@ -261,7 +262,7 @@ export default function App() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-3">
           <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-400">
-                Immortal Dynasty · Phase 6
+                Immortal Dynasty · Phase 7
               </p>
             <h1 className="text-lg font-bold tracking-tight text-slate-50">
               {gameState.dynastyName}
@@ -324,6 +325,20 @@ export default function App() {
               }`}
             >
               Crafting &amp; Archive
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowSetup(false);
+                setActiveTab('dynasty');
+              }}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                activeTab === 'dynasty'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              Clan &amp; Living World
             </button>
             <button
               type="button"
@@ -500,6 +515,10 @@ export default function App() {
       ) : activeTab === 'crafting' ? (
         <main className="mx-auto max-w-7xl px-5 py-6">
           <CraftingHall gameState={gameState} onUpdateState={setGameState} />
+        </main>
+      ) : activeTab === 'dynasty' ? (
+        <main className="mx-auto max-w-7xl px-5 py-6">
+          <DynastyHall gameState={gameState} />
         </main>
       ) : activeTab === 'explorer' ? (
         <main className="mx-auto max-w-5xl px-5 py-6">
