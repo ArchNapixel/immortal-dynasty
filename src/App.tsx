@@ -1078,42 +1078,51 @@ export default function App() {
 
                   {/* Tactical Action Deck Directly Under Scene */}
                   <div className="border-t border-amber-500/20 bg-[#0d0c13]/95 p-3.5 sm:p-4 space-y-3">
-                    {/* Passive Activity Focus Selector (Driven by +1m/+3m/+6m/+1y) */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-display uppercase tracking-wider text-amber-400/90">
-                          Active Focus (Advances on Time-Skip)
-                        </span>
-                        <span className="font-mono-game text-[#a99f8c]">
-                          Activities: {gameState.mortalWorld.activitiesRemaining ?? 2}/2
-                        </span>
+                    {/* Passive Activity Focus Selector — Tailored to Age (Hidden < Age 6, Childhood 6-12, Youth/Adult 13+) */}
+                    {Math.floor(gameState.character.ageYears) >= 6 && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-display uppercase tracking-wider text-amber-400/90">
+                            {Math.floor(gameState.character.ageYears) < 13
+                              ? 'Childhood Focus (Advances on Time-Skip)'
+                              : 'Active Focus (Advances on Time-Skip)'}
+                          </span>
+                          <span className="font-mono-game text-[#a99f8c]">
+                            Activities: {gameState.mortalWorld.activitiesRemaining ?? 2}/2
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                          {(Math.floor(gameState.character.ageYears) < 13
+                            ? ([
+                                ['play_explore', '🏃 Play & Explore'],
+                                ['study_letters', '📖 Study Scrolls'],
+                                ['help_family', '🌾 Help Family'],
+                              ] as [ActiveFocusId, string][])
+                            : ([
+                                ['martial_tempering', gameState.character.realm > 0 ? '✦ Cultivate' : '⚔ Martial'],
+                                ['estate_stewardship', '🪙 Estate'],
+                                ['quiet_contemplation', '✦ Meditate'],
+                              ] as [ActiveFocusId, string][])
+                          ).map(([fid, label]) => {
+                            const active = (gameState.mortalWorld.activeFocus ?? 'play_explore') === fid;
+                            return (
+                              <button
+                                key={fid}
+                                type="button"
+                                onClick={() => setGameState((s) => setActiveFocus(s, fid))}
+                                className={`min-h-[38px] rounded-lg font-display font-semibold transition ${
+                                  active
+                                    ? 'btn-gilded text-[#120d05]'
+                                    : 'btn-stone text-[#c7bda9]'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                      <div className="grid grid-cols-3 gap-1.5 text-[11px]">
-                        {(
-                          [
-                            ['martial_tempering', '⚔ Martial'],
-                            ['estate_stewardship', '🪙 Estate'],
-                            ['quiet_contemplation', '✦ Meditate'],
-                          ] as [ActiveFocusId, string][]
-                        ).map(([fid, label]) => {
-                          const active = (gameState.mortalWorld.activeFocus ?? 'martial_tempering') === fid;
-                          return (
-                            <button
-                              key={fid}
-                              type="button"
-                              onClick={() => setGameState((s) => setActiveFocus(s, fid))}
-                              className={`min-h-[38px] rounded-lg font-display font-semibold transition ${
-                                active
-                                  ? 'btn-gilded text-[#120d05]'
-                                  : 'btn-stone text-[#c7bda9]'
-                              }`}
-                            >
-                              {label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    )}
 
                     {/* Major Activities (Age-Gated BitLife Style — 2/Year, Refreshed by Time-Skipping) */}
                     {Math.floor(gameState.character.ageYears) < 6 ? (

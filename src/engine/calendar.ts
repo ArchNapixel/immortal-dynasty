@@ -347,7 +347,8 @@ export function executeCalendarLeap(
 
   // Closed-form treasury, prestige & Active Focus passive progression
   const focus = state.mortalWorld.activeFocus ?? 'martial_tempering';
-  const estateFocusBonus = focus === 'estate_stewardship' ? 1.6 : 1.0;
+  const estateFocusBonus =
+    focus === 'estate_stewardship' ? 1.6 : focus === 'help_family' ? 1.35 : 1.0;
   const passiveGold = Math.round(
     (state.mortalWorld.estates * 22 + 10) * preset.goldMult * estateFocusBonus * appliedYears,
   );
@@ -355,7 +356,7 @@ export function executeCalendarLeap(
     Math.min(500_000, poisson.goodFortunes * 18) - Math.min(250_000, poisson.misfortunes * 12);
   const nextGold = Math.max(0, state.mortalWorld.gold + passiveGold + eventGold);
 
-  // Passive Martial Tempering / Contemplation ticks driven strictly by elapsed calendar time
+  // Passive Childhood / Martial / Contemplation ticks driven strictly by elapsed calendar time
   // (Early childhood ages 0..5 do not train martial arts yet)
   let nextMortalRank = state.character.mortalRank;
   let nextMartialProgress = state.mortalWorld.martialProgress;
@@ -366,16 +367,22 @@ export function executeCalendarLeap(
   let focusChronicleNote: string | null = null;
 
   if (state.character.realm === 0 && state.character.ageYears >= 6) {
-    if (focus === 'martial_tempering' && !nextRankTrialPending && nextMortalRank < 5) {
-      // Realistic multi-year pacing: Rank 1 ~2.5y, Rank 2 ~4y, Rank 3 ~6y, Rank 4 ~10y
+    if (
+      (focus === 'martial_tempering' || focus === 'play_explore') &&
+      !nextRankTrialPending &&
+      nextMortalRank < 5
+    ) {
+      // Childhood Play & Explore builds gentle early physical foundation (half speed of adult Martial Tempering)
+      const isChildPlay = focus === 'play_explore' || state.character.ageYears < 13;
       const yearlyRateByRank = [0, 40, 25, 16, 10, 0];
       const relicBonus =
         state.originRelic === 'archmaster_ring' || state.originRelic === 'rune_tablet' ? 1.2 : 1.0;
+      const stageFactor = isChildPlay ? 0.55 : 1.0;
       const gained = Math.round(
-        (yearlyRateByRank[nextMortalRank] ?? 15) * relicBonus * appliedYears,
+        (yearlyRateByRank[nextMortalRank] ?? 15) * relicBonus * stageFactor * appliedYears,
       );
       nextMartialProgress = Math.min(100, nextMartialProgress + gained);
-      nextResonance = Math.min(100, nextResonance + Math.round(4 * appliedYears));
+      nextResonance = Math.min(100, nextResonance + Math.round((isChildPlay ? 6 : 4) * appliedYears));
 
       if (nextMartialProgress >= 100) {
         if (nextMortalRank === 1) {
@@ -388,8 +395,10 @@ export function executeCalendarLeap(
           focusChronicleNote = `BOTTLENECK REACHED (100% Mastery): Defeat a Frontier Beast or Martial Rival in Combat to break through to ${getMortalRankStats(nextMortalRank + 1).subRealmLabel}!`;
         }
       }
-    } else if (focus === 'quiet_contemplation') {
+    } else if (focus === 'quiet_contemplation' || focus === 'study_letters') {
       nextResonance = Math.min(100, nextResonance + Math.round(9 * appliedYears));
+    } else if (focus === 'help_family') {
+      nextResonance = Math.min(100, nextResonance + Math.round(3 * appliedYears));
     }
 
     if (!nextCatalyst && nextResonance >= 100) {

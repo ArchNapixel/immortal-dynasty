@@ -100,7 +100,13 @@ export interface AncestorMemorial {
   readonly epitaphLine: string;
 }
 
-export type ActiveFocusId = 'martial_tempering' | 'estate_stewardship' | 'quiet_contemplation';
+export type ActiveFocusId =
+  | 'play_explore'
+  | 'study_letters'
+  | 'help_family'
+  | 'martial_tempering'
+  | 'estate_stewardship'
+  | 'quiet_contemplation';
 
 export type OrderRankId =
   | 'none'
