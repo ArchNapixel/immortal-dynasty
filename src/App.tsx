@@ -187,7 +187,13 @@ export default function App() {
     [gameState.character.realm, gameState.character.currentAether, currentStage.aetherRequired],
   );
 
-  const eraLeapButtons = useMemo(() => getEraLeapButtons(gameState.era), [gameState.era]);
+  const isChild = gameState.character.realm === 0 && Math.floor(gameState.character.ageYears) < 13;
+  const eraLeapButtons = useMemo(() => {
+    if (isChild) {
+      return [{ id: '1y', label: '+1 Year (Age Up)', years: 1 }];
+    }
+    return getEraLeapButtons(gameState.era);
+  }, [gameState.era, isChild]);
 
   const livingSpouse = useMemo(
     () => gameState.family.find((m) => m.relation === 'spouse' && m.alive) ?? null,
@@ -1628,18 +1634,22 @@ export default function App() {
 
       {/* Fixed Mobile Bottom Dock: Always-Accessible Time-Skip Movement (+1m/+3m/+6m/+1y on far right) + Nav */}
       <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-amber-500/35 bg-[#0e0c14]/98 backdrop-blur-md pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_30px_rgba(0,0,0,0.65)]">
-        {/* Primary Movement Row: Time-Skip Buttons (+1y anchored rightmost) */}
-        <div className="grid grid-cols-4 gap-1.5 px-2.5 pt-2 pb-1.5 border-b border-amber-500/15">
+        {/* Primary Movement Row: Single +1y Age Up button for Childhood, 4-button dock (+1y far right) for Youth/Adult+ */}
+        <div
+          className={`grid gap-1.5 px-2.5 pt-2 pb-1.5 border-b border-amber-500/15 ${
+            isChild ? 'grid-cols-1' : 'grid-cols-4'
+          }`}
+        >
           {eraLeapButtons.slice(0, 4).map((btn, idx) => {
-            const isRightmostYear = idx === 3;
+            const isPrimaryGold = isChild || idx === eraLeapButtons.slice(0, 4).length - 1;
             return (
               <button
                 key={btn.id}
                 type="button"
                 disabled={Boolean(gameState.mortalWorld.activeCrisis)}
                 onClick={() => handleCalendarLeap(btn.years)}
-                className={`min-h-[42px] rounded-xl font-mono-game text-xs font-bold tracking-wide disabled:opacity-35 ${
-                  isRightmostYear
+                className={`min-h-[44px] rounded-xl font-mono-game text-xs font-bold tracking-wide disabled:opacity-35 ${
+                  isPrimaryGold
                     ? 'btn-gilded text-[#120d05]'
                     : 'btn-stone text-amber-200'
                 }`}
