@@ -120,6 +120,15 @@ export interface LifeEventChoice {
   readonly id: string;
   readonly label: string;
   readonly hint: string;
+  readonly effects?: {
+    readonly goldDelta?: number;
+    readonly willDelta?: number;
+    readonly meritDelta?: number;
+    readonly karmaDelta?: number;
+    readonly prestigeDelta?: number;
+    readonly resonanceDelta?: number;
+    readonly martialDelta?: number;
+  };
 }
 
 export interface LifeEventPopup {
@@ -733,7 +742,46 @@ export function resolveLifeEventPopup(state: GameState, choiceId: string): GameS
     }
   }
 
-  // Generic Childhood / Youth / Adulthood BitLife event choices
+  // Generic Childhood / Youth / Adulthood BitLife event choices with full stat & alignment effects
+  const chosen = ev.choices.find((c) => c.id === choiceId);
+  const fx = chosen?.effects;
+  if (fx) {
+    const nextMerit = Math.max(0, next.character.heavenlyMerit + (fx.meritDelta ?? 0));
+    const nextKarma = Math.max(0, next.character.bloodKarma + (fx.karmaDelta ?? 0));
+    const nextWill = Math.max(0, Math.min(100, next.character.willHeart + (fx.willDelta ?? 0)));
+    const nextGold = Math.max(0, next.mortalWorld.gold + (fx.goldDelta ?? 0));
+    const nextPrestige = Math.max(0, next.mortalWorld.mortalPrestige + (fx.prestigeDelta ?? 0));
+    const nextRes = Math.min(100, Math.max(0, next.mortalWorld.aetherResonance + (fx.resonanceDelta ?? 0)));
+    const nextMartial =
+      next.character.realm === 0 && next.character.ageYears >= 6
+        ? Math.min(100, next.mortalWorld.martialProgress + (fx.martialDelta ?? 0))
+        : next.mortalWorld.martialProgress;
+
+    return {
+      ...next,
+      alignment: deriveAlignmentFromActions(nextMerit, nextKarma),
+      character: {
+        ...next.character,
+        heavenlyMerit: nextMerit,
+        bloodKarma: nextKarma,
+        willHeart: nextWill,
+      },
+      mortalWorld: {
+        ...next.mortalWorld,
+        gold: nextGold,
+        mortalPrestige: nextPrestige,
+        aetherResonance: nextRes,
+        martialProgress: nextMartial,
+      },
+      chronicle: appendChronicle(
+        next.chronicle,
+        next.worldYear,
+        fx.karmaDelta && fx.karmaDelta > 0 ? 'war' : 'milestone',
+        `Age ${ev.age}: ${ev.title} — ${chosen.label} (${chosen.hint}).`,
+      ),
+    };
+  }
+
   if (choiceId === 'study' || choiceId === 'help') {
     const nextMerit = next.character.heavenlyMerit + 5;
     return {
@@ -770,6 +818,173 @@ export function resolveLifeEventPopup(state: GameState, choiceId: string): GameS
       'milestone',
       `Age ${ev.age}: ${ev.title} — seized practical opportunity (+30 Gold, +4 Prestige).`,
     ),
+  };
+}
+
+const EARLY_CHILDHOOD_EVENTS: readonly Omit<LifeEventPopup, 'id' | 'age'>[] = Object.freeze([
+  {
+    kind: 'childhood',
+    title: 'Moonlit Wolf Cubs at the Fence',
+    body: 'Two shivering wolf pups crept near the village fence under a silver moon.',
+    choices: [
+      { id: 'share_scraps', label: 'Quietly Toss Them Warm Scraps', hint: '+5 Merit, +6% Resonance', effects: { meritDelta: 5, resonanceDelta: 6 } },
+      { id: 'call_watch', label: 'Alert the Village Watchmen', hint: '+6 Will-Heart, +2 Prestige', effects: { willDelta: 6, prestigeDelta: 2 } },
+    ],
+  },
+  {
+    kind: 'childhood',
+    title: "Grandmother's Carved Wooden Sword",
+    body: 'An elder carved a smooth ashwood practice blade for your small hands.',
+    choices: [
+      { id: 'swing_dawn', label: 'Swing It Every Dawn Until Blistered', hint: '+8 Will-Heart, +5% Resonance', effects: { willDelta: 8, resonanceDelta: 5 } },
+      { id: 'trade_sweets', label: 'Trade It to a Merchant Kid for Coin', hint: '+20 Gold', effects: { goldDelta: 20 } },
+    ],
+  },
+  {
+    kind: 'childhood',
+    title: 'Strange Glowing Pebble by the Brook',
+    body: 'While wading in a cold creek, you pulled up a warm pebble humming faintly with Aether.',
+    choices: [
+      { id: 'keep_pebble', label: 'Hide It Beneath Your Pillow', hint: '+12% Aether Resonance', effects: { resonanceDelta: 12 } },
+      { id: 'sell_peddler', label: 'Sell It to a Passing Peddler', hint: '+35 Gold', effects: { goldDelta: 35 } },
+    ],
+  },
+  {
+    kind: 'childhood',
+    title: 'Winter Fever Sweeps the Hamlet',
+    body: 'Bitter frost settled over the thatched roofs and half the lane fell ill.',
+    choices: [
+      { id: 'endure_cold', label: 'Grit Your Teeth & Endure the Chill', hint: '+10 Will-Heart', effects: { willDelta: 10 } },
+      { id: 'fetch_water', label: 'Carry Warm Water for Neighbors', hint: '+8 Merit, +3 Prestige', effects: { meritDelta: 8, prestigeDelta: 3 } },
+    ],
+  },
+]);
+
+const CHILDHOOD_EVENTS: readonly Omit<LifeEventPopup, 'id' | 'age'>[] = Object.freeze([
+  {
+    kind: 'childhood',
+    title: 'Old Herbalist at the Village Gate',
+    body: 'An eccentric herbalist asks for help sorting dried spirit leaves before dusk.',
+    choices: [
+      { id: 'help_herbalist', label: 'Assist Carefully Until Dusk', hint: '+6 Merit, +6 Will, +8% Resonance', effects: { meritDelta: 6, willDelta: 6, resonanceDelta: 8 } },
+      { id: 'demand_coin', label: 'Negotiate Payment Upfront', hint: '+35 Gold, +3 Prestige', effects: { goldDelta: 35, prestigeDelta: 3 } },
+    ],
+  },
+  {
+    kind: 'childhood',
+    title: 'The Village Bully & the Orphan',
+    body: 'The bailiff’s older son cornered a younger orphan behind the granary to take their bread.',
+    choices: [
+      { id: 'defend_orphan', label: 'Step In & Take the First Blow', hint: '+8 Merit, +8 Will, +8% Martial', effects: { meritDelta: 8, willDelta: 8, martialDelta: 8 } },
+      { id: 'pocket_coins', label: 'Snatch the Dropped Coins While They Fight', hint: '+40 Gold, +10 Blood Karma', effects: { goldDelta: 40, karmaDelta: 10 } },
+    ],
+  },
+  {
+    kind: 'childhood',
+    title: "Blacksmith's Sooty Forge",
+    body: 'The frontier smith offers to let you work the heavy bellows beside glowing iron.',
+    choices: [
+      { id: 'work_bellows', label: 'Pump the Bellows Till Sunset', hint: '+12% Martial Mastery, +25 Gold', effects: { martialDelta: 12, goldDelta: 25 } },
+      { id: 'steal_dagger', label: 'Slip a Quenched Dagger Into Your Sleeve', hint: '+15% Martial, +12 Blood Karma', effects: { martialDelta: 15, karmaDelta: 12 } },
+    ],
+  },
+  {
+    kind: 'childhood',
+    title: "Wandering Bard's Tale of Immortals",
+    body: 'A scarred bard sang of Sword-Saints splitting mountains and ancient Aether Veins.',
+    choices: [
+      { id: 'memorize_verses', label: 'Memorize Every Verse & Stance', hint: '+10% Resonance, +6 Will-Heart', effects: { resonanceDelta: 10, willDelta: 6 } },
+      { id: 'pickpocket_crowd', label: 'Cut Purses While the Crowd Listens', hint: '+55 Gold, +12 Blood Karma', effects: { goldDelta: 55, karmaDelta: 12 } },
+    ],
+  },
+  {
+    kind: 'childhood',
+    title: 'Injured Silver-Winged Hawk',
+    body: 'You found a rare mountain hawk tangled in iron snare-wire outside the pines.',
+    choices: [
+      { id: 'heal_hawk', label: 'Bind Its Wing & Set It Free', hint: '+10 Merit, +10% Resonance', effects: { meritDelta: 10, resonanceDelta: 10 } },
+      { id: 'sell_feathers', label: 'Sell Its Silver Plumes at Market', hint: '+50 Gold, +6 Blood Karma', effects: { goldDelta: 50, karmaDelta: 6 } },
+    ],
+  },
+  {
+    kind: 'childhood',
+    title: 'Collapsed Shrine in the Pine Woods',
+    body: 'Deep in the mist stands a moss-covered shrine from a forgotten arcane era.',
+    choices: [
+      { id: 'clean_altar', label: 'Sweep the Moss & Offer Three Bows', hint: '+8 Merit, +12% Resonance', effects: { meritDelta: 8, resonanceDelta: 12 } },
+      { id: 'pry_bells', label: 'Pry Off the Ancient Bronze Bells', hint: '+65 Gold, +10 Blood Karma', effects: { goldDelta: 65, karmaDelta: 10 } },
+    ],
+  },
+  {
+    kind: 'childhood',
+    title: 'Merchant Caravan Lost in Fog',
+    body: 'A wealthy spice wagon lost the ridge road as night wolves began howling.',
+    choices: [
+      { id: 'guide_safely', label: 'Lead Them Back to the Lantern Road', hint: '+8 Merit, +40 Gold, +5 Prestige', effects: { meritDelta: 8, goldDelta: 40, prestigeDelta: 5 } },
+      { id: 'extort_toll', label: 'Demand Half Their Purse First', hint: '+85 Gold, +10 Blood Karma', effects: { goldDelta: 85, karmaDelta: 10 } },
+    ],
+  },
+]);
+
+const YOUTH_EVENTS: readonly Omit<LifeEventPopup, 'id' | 'age'>[] = Object.freeze([
+  {
+    kind: 'youth',
+    title: 'Rival Youth Challenge in the Square',
+    body: 'A brash squire mocks your bloodline before the town elders and draws a blunted blade.',
+    choices: [
+      { id: 'clean_bout', label: 'Meet Him Honorably in the Ring', hint: '+14% Martial, +6 Prestige, +5 Merit', effects: { martialDelta: 14, prestigeDelta: 6, meritDelta: 5 } },
+      { id: 'dirty_sand', label: 'Blind Him with Pocket-Sand & Claim the Wager', hint: '+60 Gold, +12 Blood Karma', effects: { goldDelta: 60, karmaDelta: 12 } },
+    ],
+  },
+  {
+    kind: 'youth',
+    title: 'Midnight Black-Market Peddler',
+    body: 'A hooded smuggler offers a torn page of an unorthodox breathing technique for 40 Gold.',
+    choices: [
+      { id: 'buy_page', label: 'Buy & Study the Forbidden Scrap', hint: '-40 Gold, +15% Resonance, +8 Blood Karma', effects: { goldDelta: -40, resonanceDelta: 15, karmaDelta: 8 } },
+      { id: 'report_watch', label: 'Report the Smuggler to the Watch', hint: '+10 Merit, +6 Prestige, +25 Gold', effects: { meritDelta: 10, prestigeDelta: 6, goldDelta: 25 } },
+    ],
+  },
+  {
+    kind: 'youth',
+    title: 'Moonlit Sword-Master Passing Through',
+    body: 'A cloaked veteran practiced silent sword forms in the courtyard at midnight.',
+    choices: [
+      { id: 'observe_bow', label: 'Watch Silently & Bow Three Times', hint: '+16% Martial, +10% Resonance', effects: { martialDelta: 16, resonanceDelta: 10 } },
+      { id: 'ask_pointer', label: 'Boldly Ask for a Single Sparring Exchange', hint: '+10 Will-Heart, +8 Prestige', effects: { willDelta: 10, prestigeDelta: 8 } },
+    ],
+  },
+  {
+    kind: 'youth',
+    title: "Tax Collector's Cruel Levy",
+    body: 'Armed bailiffs arrived demanding double grain taxes after a lean harvest.',
+    choices: [
+      { id: 'stand_villagers', label: 'Stand Beside the Villagers & Negotiate', hint: '+12 Merit, +8 Prestige', effects: { meritDelta: 12, prestigeDelta: 8 } },
+      { id: 'side_bailiff', label: 'Help Enforce the Levy for a Cut', hint: '+90 Gold, +15 Blood Karma', effects: { goldDelta: 90, karmaDelta: 15 } },
+    ],
+  },
+  {
+    kind: 'youth',
+    title: 'Border Scout Night Watch',
+    body: 'Wolf-riders were spotted near the pass; volunteers are called for torch duty.',
+    choices: [
+      { id: 'take_watch', label: 'Stand Watch on the Ridge All Night', hint: '+12% Martial, +8 Will, +5 Merit', effects: { martialDelta: 12, willDelta: 8, meritDelta: 5 } },
+      { id: 'sell_rations', label: 'Skim & Sell Spare Rations', hint: '+65 Gold, +10 Blood Karma', effects: { goldDelta: 65, karmaDelta: 10 } },
+    ],
+  },
+]);
+
+/**
+ * Picks a varied, age-appropriate BitLife-style life event from the 16-event pool.
+ */
+export function rollAgeLifeEvent(age: number, worldYear: number, rng: SeededRng): LifeEventPopup {
+  const pool =
+    age < 6 ? EARLY_CHILDHOOD_EVENTS : age < 13 ? CHILDHOOD_EVENTS : YOUTH_EVENTS;
+  const tpl = rng.pick(pool);
+  return {
+    ...tpl,
+    id: `life-ev-${worldYear}-${rng.int(100, 999)}`,
+    age: Math.floor(age),
   };
 }
 
