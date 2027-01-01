@@ -2,8 +2,9 @@
  * Versioned GameState, Forward Save Migration Pipeline, Compressed Save Strings,
  * and IndexedDB Storage Layer for Immortal Dynasty.
  *
- * Schema v2 adds Phase 2 Mortal World, Starting Origins, Family/Progeny,
- * Strict Designated-Heir Succession, Hall of Ancestors, and Dynasty Epitaph.
+ * Schema v3 adds Phase 3 Analytical Calendar (Regent Presets, Unattended Drift),
+ * Will-Heart & Inner Demons, Alignment Paths, Non-Lethal Scars/Afflictions,
+ * Treasured Artifacts (for Active Tribulation Sacrifices), Stasis Coffin, and Law Intent.
  */
 
 import LZString from 'lz-string';
@@ -14,6 +15,7 @@ import {
   parseBigNum,
   serializeBigNum,
 } from './bignum.ts';
+import type { RegentPresetId } from './calendar.ts';
 import {
   type AncestorMemorial,
   type DynastyEpitaph,
@@ -33,8 +35,9 @@ import {
   getMortalRankStats,
   getStageStats,
 } from './realms.ts';
+import type { Affliction, AlignmentPathId, TreasuredArtifact } from './will.ts';
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 export const SAVE_STRING_PREFIX = 'IDYN1:';
 export const CHRONICLE_MAX_ENTRIES = 250;
 
@@ -100,8 +103,17 @@ export interface GameState {
   readonly worldDay: number;
   readonly era: number;
   readonly storyteller: StorytellerProfile;
+  readonly regentPreset: RegentPresetId;
+  readonly unattendedDrift: number;
   readonly founderOrigin: FounderOriginId;
   readonly originRelic: OriginRelicId;
+  readonly alignment: AlignmentPathId;
+  readonly innerDemons: number;
+  readonly afflictions: readonly Affliction[];
+  readonly artifacts: readonly TreasuredArtifact[];
+  readonly stasisActive: boolean;
+  readonly shellShedCount: number;
+  readonly lawIntent: string | null;
   readonly hardcoreSolo: boolean;
   readonly heirLaw: HeirLawId;
   readonly dynastyName: string;
@@ -129,6 +141,8 @@ export interface NewGameOptions {
   readonly originRelic?: OriginRelicId;
   readonly hardcoreSolo?: boolean;
   readonly heirLaw?: HeirLawId;
+  readonly alignment?: AlignmentPathId;
+  readonly regentPreset?: RegentPresetId;
 }
 
 export interface SaveMigration {
@@ -167,10 +181,20 @@ export class SaveMigrationError extends Error {
   }
 }
 
+const DEFAULT_STARTING_ARTIFACTS: readonly TreasuredArtifact[] = Object.freeze([
+  {
+    id: 'art-ancestral-sigil',
+    name: 'Ancestral Barrier Sigil',
+    tier: 1,
+    bonusPercent: 28,
+  },
+]);
+
 /**
  * Built-in forward migration registry:
  * - `v0 → v1`: Upgrades legacy unversioned saves into canonical v1 with normalized BigNum fields.
  * - `v1 → v2`: Adds Phase 2 Mortal World, Heir Law, Family, Hall of Ancestors, and Epitaph.
+ * - `v2 → v3`: Adds Phase 3 Calendar Drift/Regent Preset, Will-Heart Alignment, Afflictions & Artifacts.
  */
 export const DEFAULT_MIGRATIONS: readonly SaveMigration[] = Object.freeze([
   {
@@ -333,6 +357,37 @@ export const DEFAULT_MIGRATIONS: readonly SaveMigration[] = Object.freeze([
       };
     },
   },
+  {
+    fromVersion: 2,
+    toVersion: 3,
+    description: 'Add Phase 3 Calendar Presets, Drift, Alignment, Inner Demons, Afflictions, and Artifacts',
+    migrate: (raw) => {
+      const existingLog = Array.isArray(raw.migrationLog)
+        ? raw.migrationLog.filter((item): item is string => typeof item === 'string')
+        : [];
+      return {
+        ...raw,
+        schemaVersion: 3,
+        regentPreset:
+          raw.regentPreset === 'aggressive_expansion' || raw.regentPreset === 'alchemy_focus'
+            ? raw.regentPreset
+            : 'turtle_ascend',
+        unattendedDrift: typeof raw.unattendedDrift === 'number' ? raw.unattendedDrift : 0,
+        alignment:
+          raw.alignment === 'dark' || raw.alignment === 'unorthodox' ? raw.alignment : 'righteous',
+        innerDemons: typeof raw.innerDemons === 'number' ? raw.innerDemons : 0,
+        afflictions: Array.isArray(raw.afflictions) ? raw.afflictions : [],
+        artifacts: Array.isArray(raw.artifacts) ? raw.artifacts : [...DEFAULT_STARTING_ARTIFACTS],
+        stasisActive: typeof raw.stasisActive === 'boolean' ? raw.stasisActive : false,
+        shellShedCount: typeof raw.shellShedCount === 'number' ? raw.shellShedCount : 0,
+        lawIntent: typeof raw.lawIntent === 'string' ? raw.lawIntent : null,
+        migrationLog: [
+          ...existingLog,
+          'v2->v3: Added Phase 3 Calendar Presets, Drift, Alignment, Inner Demons, Afflictions, and Artifacts',
+        ],
+      };
+    },
+  },
 ]);
 
 /**
@@ -347,6 +402,9 @@ export function createInitialGameState(options: NewGameOptions = {}): GameState 
   const originDef = getOriginDef(founderOrigin);
   const originRelic = options.originRelic ?? 'emerald_dew_vial';
   const storyteller = options.storyteller ?? 'balanced';
+  const regentPreset = options.regentPreset ?? 'turtle_ascend';
+  const alignment: AlignmentPathId =
+    options.alignment ?? (originRelic === 'slaughter_banner' ? 'dark' : 'righteous');
   const dynastyName = options.dynastyName?.trim() || 'House Valen';
   const founderName = options.founderName?.trim() || 'Caelum Valen';
   const slotName = options.slotName?.trim() || `${dynastyName} Chronicle`;
@@ -375,8 +433,17 @@ export function createInitialGameState(options: NewGameOptions = {}): GameState 
     worldDay: 1,
     era: realm === 0 ? 0 : getEraForRealm(realm).id,
     storyteller,
+    regentPreset,
+    unattendedDrift: 0,
     founderOrigin,
     originRelic,
+    alignment,
+    innerDemons: 0,
+    afflictions: [],
+    artifacts: [...DEFAULT_STARTING_ARTIFACTS],
+    stasisActive: false,
+    shellShedCount: 0,
+    lawIntent: null,
     hardcoreSolo,
     heirLaw,
     dynastyName,
@@ -416,10 +483,6 @@ export function createInitialGameState(options: NewGameOptions = {}): GameState 
   };
 }
 
-/**
- * Validates core invariants of a migrated `GameState` to ensure no NaN, invalid realm,
- * or corrupted BigNum strings ever enter the runtime engine.
- */
 export function validateGameState(candidate: unknown): GameState {
   if (!candidate || typeof candidate !== 'object') {
     throw new SaveMigrationError('Save payload must be an object');
@@ -475,10 +538,6 @@ export function validateGameState(candidate: unknown): GameState {
   return candidate as GameState;
 }
 
-/**
- * Runs sequential forward migrations from `raw.schemaVersion` up to `targetVersion`.
- * Rejects future saves (`version > targetVersion`) with a clear `SaveMigrationError`.
- */
 export function migrateSaveData(
   raw: unknown,
   migrations: readonly SaveMigration[] = DEFAULT_MIGRATIONS,
@@ -532,10 +591,6 @@ export function migrateSaveData(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Compressed Portable Save Strings (lz-string)
-// ---------------------------------------------------------------------------
-
 export function exportSaveString(state: GameState): string {
   const json = JSON.stringify(state);
   const compressed = LZString.compressToEncodedURIComponent(json);
@@ -567,10 +622,6 @@ export function importSaveString(
 
   return migrateSaveData(parsed, migrations, targetVersion);
 }
-
-// ---------------------------------------------------------------------------
-// IndexedDB Storage Layer (Versioned & Auto-Migrating)
-// ---------------------------------------------------------------------------
 
 function getIndexedDB(): IDBFactory {
   if (typeof globalThis.indexedDB === 'undefined') {

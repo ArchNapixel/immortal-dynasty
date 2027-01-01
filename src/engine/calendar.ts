@@ -1,0 +1,449 @@
+/**
+ * Phase 3 — Analytical Calendar, Era-Adaptive Time-Skip Bar, O(1) Macro-Ticks,
+ * Poisson Event Sampling, Compounding Crisis Risk, Unattended Drift,
+ * 1-Crisis Interrupt Budget, World-Will Storyteller & Regent Standing Presets.
+ *
+ * Designed so `+1,000 Year` (and even `+1 Great Eon`) leaps execute in <1ms
+ * with zero floating-point drift or NaN.
+ */
+
+import {
+  accumulateQi,
+  mul,
+  parseBigNum,
+  serializeBigNum,
+  toNumber,
+} from './bignum.ts';
+import {
+  type MortalCrisis,
+  handleCharacterDeath,
+  resolveDesignatedHeirId,
+} from './mortal.ts';
+import { createRng, type SeededRng } from './prng.ts';
+import {
+  CHRONICLE_MAX_ENTRIES,
+  type ChronicleCategory,
+  type ChronicleEntry,
+  type GameState,
+  type StorytellerProfile,
+} from './state.ts';
+
+export type RegentPresetId = 'turtle_ascend' | 'aggressive_expansion' | 'alchemy_focus';
+
+export interface LeapButtonSpec {
+  readonly id: string;
+  readonly label: string;
+  readonly years: number;
+}
+
+export interface PoissonEventSummary {
+  readonly goodFortunes: number;
+  readonly misfortunes: number;
+  readonly enlightenments: number;
+  readonly borderSparks: number;
+}
+
+export interface CalendarLeapResult {
+  readonly state: GameState;
+  readonly requestedYears: number;
+  readonly appliedYears: number;
+  readonly interruptedByCrisis: boolean;
+  readonly crisisTriggered: MortalCrisis | null;
+  readonly crisisProbability: number;
+  readonly driftDelta: number;
+  readonly poisson: PoissonEventSummary;
+  readonly elapsedMs: number;
+}
+
+export interface StorytellerConfig {
+  readonly id: StorytellerProfile;
+  readonly label: string;
+  readonly baseCrisisRatePerYear: number;
+  readonly fortuneRatePerYear: number;
+  readonly misfortuneRatePerYear: number;
+  readonly driftMultiplier: number;
+  readonly description: string;
+}
+
+export const STORYTELLER_PROFILES: Readonly<Record<StorytellerProfile, StorytellerConfig>> =
+  Object.freeze({
+    balanced: {
+      id: 'balanced',
+      label: 'Balanced Order',
+      baseCrisisRatePerYear: 0.08,
+      fortuneRatePerYear: 0.14,
+      misfortuneRatePerYear: 0.09,
+      driftMultiplier: 1.0,
+      description: 'Steady tension-and-recovery rhythm.',
+    },
+    ruthless: {
+      id: 'ruthless',
+      label: 'Ruthless Heavens',
+      baseCrisisRatePerYear: 0.16,
+      fortuneRatePerYear: 0.1,
+      misfortuneRatePerYear: 0.18,
+      driftMultiplier: 1.45,
+      description: 'Tighter raid intervals, harsher Tribulations, faster Nemesis evolution.',
+    },
+    chaotic: {
+      id: 'chaotic',
+      label: 'Chaotic Fate',
+      baseCrisisRatePerYear: 0.13,
+      fortuneRatePerYear: 0.24,
+      misfortuneRatePerYear: 0.17,
+      driftMultiplier: 1.25,
+      description: 'Wild swings between Golden Ages, Celestial Relics, and sudden Catastrophes.',
+    },
+  });
+
+export const REGENT_PRESETS: Readonly<
+  Record<
+    RegentPresetId,
+    {
+      readonly id: RegentPresetId;
+      readonly label: string;
+      readonly aetherMult: number;
+      readonly goldMult: number;
+      readonly driftRate: number;
+      readonly crisisMult: number;
+      readonly description: string;
+    }
+  >
+> = Object.freeze({
+  turtle_ascend: {
+    id: 'turtle_ascend',
+    label: 'Turtle & Ascend',
+    aetherMult: 1.2,
+    goldMult: 0.85,
+    driftRate: 0.65,
+    crisisMult: 0.75,
+    description: '+20% Aether rate, lower crisis & drift, reduced expansion income.',
+  },
+  aggressive_expansion: {
+    id: 'aggressive_expansion',
+    label: 'Aggressive Expansion',
+    aetherMult: 0.9,
+    goldMult: 1.45,
+    driftRate: 1.35,
+    crisisMult: 1.35,
+    description: '+45% Gold/Prestige income, higher border sparks and drift.',
+  },
+  alchemy_focus: {
+    id: 'alchemy_focus',
+    label: 'Alchemy Focus',
+    aetherMult: 1.1,
+    goldMult: 1.1,
+    driftRate: 0.95,
+    crisisMult: 0.95,
+    description: 'Balanced Aether & treasury growth with steady Will-Heart recovery.',
+  },
+});
+
+/**
+ * Returns the 6 Era-Adaptive Time-Skip buttons matching the current Era (0..10).
+ */
+export function getEraLeapButtons(era: number): readonly LeapButtonSpec[] {
+  if (era <= 0) {
+    return [
+      { id: '1m', label: '+1m', years: 1 / 12 },
+      { id: '3m', label: '+3m', years: 0.25 },
+      { id: '6m', label: '+6m', years: 0.5 },
+      { id: '1y', label: '+1y', years: 1 },
+      { id: '3y', label: '+3y', years: 3 },
+      { id: '5y', label: '+5y', years: 5 },
+    ];
+  }
+  if (era === 1) {
+    return [
+      { id: '1d', label: '+1d', years: 1 / 365 },
+      { id: '1w', label: '+1w', years: 7 / 365 },
+      { id: '1m', label: '+1m', years: 1 / 12 },
+      { id: '3m', label: '+3m', years: 0.25 },
+      { id: '1y', label: '+1y', years: 1 },
+      { id: '10y', label: '+10y', years: 10 },
+    ];
+  }
+  if (era <= 3) {
+    return [
+      { id: '1m', label: '+1m', years: 1 / 12 },
+      { id: '1y', label: '+1y', years: 1 },
+      { id: '5y', label: '+5y', years: 5 },
+      { id: '25y', label: '+25y', years: 25 },
+      { id: '100y', label: '+100y', years: 100 },
+      { id: '1ky', label: '+1ky', years: 1000 },
+    ];
+  }
+  if (era <= 6) {
+    return [
+      { id: '10y', label: '+10y', years: 10 },
+      { id: '100y', label: '+100y', years: 100 },
+      { id: '1ky', label: '+1ky', years: 1_000 },
+      { id: '10ky', label: '+10ky', years: 10_000 },
+      { id: '100ky', label: '+100ky', years: 100_000 },
+      { id: '1My', label: '+1My', years: 1_000_000 },
+    ];
+  }
+  return [
+    { id: '1ky', label: '+1ky', years: 1_000 },
+    { id: '100ky', label: '+100ky', years: 100_000 },
+    { id: '1My', label: '+1My', years: 1_000_000 },
+    { id: '100My', label: '+100My', years: 100_000_000 },
+    { id: '1By', label: '+1By', years: 1_000_000_000 },
+    { id: '1Eon', label: '+1 Eon', years: 10_000_000_000 },
+  ];
+}
+
+/**
+ * O(1) Poisson sampler (`λ = rate * dt`).
+ * Uses Knuth exact algorithm for `λ <= 30` and Box-Muller Gaussian approximation for `λ > 30`.
+ */
+export function samplePoisson(lambda: number, rng: SeededRng): number {
+  if (!Number.isFinite(lambda) || lambda <= 0) return 0;
+
+  if (lambda <= 30) {
+    const L = Math.exp(-lambda);
+    let k = 0;
+    let p = 1;
+    do {
+      k += 1;
+      p *= rng.next();
+    } while (p > L);
+    return k - 1;
+  }
+
+  // O(1) Gaussian approximation for large lambda (accurate and constant-time even at λ = 10^9)
+  const u1 = Math.max(1e-12, rng.next());
+  const u2 = rng.next();
+  const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  return Math.max(0, Math.round(lambda + Math.sqrt(lambda) * z));
+}
+
+/**
+ * Compounding crisis probability over `dt` years: `1 - (1 - p)^dt`.
+ */
+export function computeCompoundingCrisisProb(yearlyRate: number, dtYears: number): number {
+  if (yearlyRate <= 0 || dtYears <= 0) return 0;
+  const clampedP = Math.min(0.99, Math.max(0, yearlyRate));
+  return Math.min(0.98, Math.max(0, 1 - Math.pow(1 - clampedP, dtYears)));
+}
+
+function appendChronicle(
+  chronicle: readonly ChronicleEntry[],
+  year: number,
+  category: ChronicleCategory,
+  text: string,
+): readonly ChronicleEntry[] {
+  const next = [...chronicle, { year, category, text }];
+  return next.length > CHRONICLE_MAX_ENTRIES ? next.slice(-CHRONICLE_MAX_ENTRIES) : next;
+}
+
+export function setRegentPreset(state: GameState, regentPreset: RegentPresetId): GameState {
+  return { ...state, regentPreset };
+}
+
+function buildInterruptCrisis(state: GameState, year: number, rng: SeededRng): MortalCrisis {
+  const isSeclusionCoup = state.stasisActive || state.unattendedDrift >= 60;
+  if (isSeclusionCoup) {
+    return {
+      id: `coup-${year}-${rng.int(100, 999)}`,
+      kind: 'war',
+      year,
+      title: 'Regent Seclusion Coup',
+      description:
+        'Unattended Drift boiled over during your long leap — ambitious elders and border factions moved against the inner sanctum.',
+      choices: [
+        { id: 'rally', label: 'Shatter the Gate & Crush the Traitors', hint: '+Prestige & Gold, combat risk' },
+        { id: 'tribute', label: 'Buy Off the Conspirators (60 Gold)', hint: 'Immediate de-escalation' },
+      ],
+    };
+  }
+
+  return {
+    id: `macro-${year}-${rng.int(100, 999)}`,
+    kind: 'bandits',
+    year,
+    title: 'Frontier Calamity Interrupt',
+    description:
+      'A compounding border crisis broke out during your time-skip, halting the leap under the 1-Crisis Interrupt Budget.',
+    choices: [
+      { id: 'ambush', label: 'Dispatch Retainers to Counter-Strike', hint: '+55 Gold & Mastery' },
+      { id: 'yield', label: 'Cede the Outpost (-35 Gold)', hint: 'Zero casualties' },
+    ],
+  };
+}
+
+/**
+ * Executes an O(1) analytical macro-tick across `dtYears` (days, years, centuries, or eons).
+ * Enforces the 1-Crisis Interrupt Budget, closed-form Aether/income integration,
+ * Poisson discrete event sampling, and lifespan/heir checks.
+ */
+export function executeCalendarLeap(
+  state: GameState,
+  dtYears: number,
+  options: { allowInterrupt?: boolean } = {},
+): CalendarLeapResult {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+  if (state.gameOver || !Number.isFinite(dtYears) || dtYears <= 0) {
+    return {
+      state,
+      requestedYears: dtYears,
+      appliedYears: 0,
+      interruptedByCrisis: false,
+      crisisTriggered: null,
+      crisisProbability: 0,
+      driftDelta: 0,
+      poisson: { goodFortunes: 0, misfortunes: 0, enlightenments: 0, borderSparks: 0 },
+      elapsedMs: 0,
+    };
+  }
+
+  const allowInterrupt = options.allowInterrupt ?? true;
+  const rng = createRng(state.seed, state.rngState);
+  const storyteller = STORYTELLER_PROFILES[state.storyteller];
+  const preset = REGENT_PRESETS[state.regentPreset];
+
+  // Compounding crisis probability (1-Crisis Interrupt Budget)
+  const driftFactor = 1 + state.unattendedDrift / 100;
+  const yearlyCrisisRate =
+    storyteller.baseCrisisRatePerYear * preset.crisisMult * driftFactor * (state.stasisActive ? 1.5 : 1);
+  const crisisProbability = computeCompoundingCrisisProb(yearlyCrisisRate, dtYears);
+
+  let interruptedByCrisis = false;
+  let appliedYears = dtYears;
+  if (allowInterrupt && dtYears >= 1 && !state.mortalWorld.activeCrisis && rng.chance(crisisProbability)) {
+    interruptedByCrisis = true;
+    // Interrupt occurs partway through the leap (deterministic fraction in 0.25..0.85)
+    appliedYears = Number((dtYears * rng.float(0.25, 0.85)).toFixed(4));
+  }
+
+  // O(1) Poisson sampling for discrete events over `appliedYears`
+  const poisson: PoissonEventSummary = {
+    goodFortunes: samplePoisson(storyteller.fortuneRatePerYear * appliedYears, rng),
+    misfortunes: samplePoisson(storyteller.misfortuneRatePerYear * appliedYears, rng),
+    enlightenments: samplePoisson(0.05 * appliedYears, rng),
+    borderSparks: samplePoisson(0.07 * preset.crisisMult * appliedYears, rng),
+  };
+
+  // Closed-form Aether integration (with Channel Blockage affliction penalty if present)
+  const blockagePenalty = state.afflictions.some((a) => a.id === 'channel_blockage') ? 0.8 : 1.0;
+  let nextAether = state.character.currentAether;
+  if (state.character.realm > 0) {
+    const cur = parseBigNum(state.character.currentAether);
+    const baseRate = parseBigNum(state.character.aetherRatePerYear);
+    const effectiveRate = mul(baseRate, preset.aetherMult * blockagePenalty);
+    nextAether = serializeBigNum(accumulateQi(cur, effectiveRate, appliedYears));
+  }
+
+  // Closed-form treasury & prestige integration
+  const passiveGold = Math.round(
+    (state.mortalWorld.estates * 22 + 10) * preset.goldMult * appliedYears,
+  );
+  const eventGold =
+    Math.min(500_000, poisson.goodFortunes * 18) - Math.min(250_000, poisson.misfortunes * 12);
+  const nextGold = Math.max(0, state.mortalWorld.gold + passiveGold + eventGold);
+
+  // Unattended Drift accumulation (longer leaps compound drift; short leaps decay drift)
+  const rawDriftDelta =
+    appliedYears >= 5
+      ? Math.min(35, Math.round(Math.log10(appliedYears) * 10 * storyteller.driftMultiplier * preset.driftRate))
+      : -Math.min(state.unattendedDrift, Math.round(appliedYears * 4));
+  const nextDrift = Math.max(0, Math.min(100, state.unattendedDrift + rawDriftDelta));
+
+  // Will-Heart gentle recovery (halved by Soul Scar)
+  const soulScar = state.afflictions.some((a) => a.id === 'soul_scar');
+  const willDelta =
+    Math.min(25, Math.round(appliedYears * (soulScar ? 0.5 : 1.2))) +
+    Math.min(10, poisson.enlightenments * 2) -
+    Math.min(15, poisson.misfortunes);
+  const nextWill = Math.max(0, Math.min(100, state.character.willHeart + willDelta));
+
+  // Aging (frozen if Stasis Coffin is active)
+  const ageDelta = state.stasisActive ? 0 : appliedYears;
+  const nextAge = Number((state.character.ageYears + ageDelta).toFixed(4));
+  const maxLifespanNum = toNumber(parseBigNum(state.character.maxLifespanYears));
+
+  const nextExactYear = state.worldYear + (state.worldDay - 1) / 365 + appliedYears;
+  const nextWorldYear = Math.floor(nextExactYear);
+  const nextWorldDay = Math.max(1, Math.min(365, Math.floor((nextExactYear - nextWorldYear) * 365) + 1));
+
+  // Age family members in O(family.length)
+  let chronicle = state.chronicle;
+  const nextFamily = state.family.map((m) => {
+    if (!m.alive) return m;
+    const aged = Number((m.ageYears + appliedYears).toFixed(2));
+    if (aged >= m.maxLifespanYears) {
+      chronicle = appendChronicle(
+        chronicle,
+        nextWorldYear,
+        'dynasty',
+        `${m.name} passed away of old age at ${Math.floor(aged)} years.`,
+      );
+      return { ...m, ageYears: aged, alive: false, causeOfDeath: 'Old Age' };
+    }
+    return { ...m, ageYears: aged };
+  });
+
+  const nextHeirId = resolveDesignatedHeirId(
+    nextFamily,
+    state.heirLaw,
+    state.character.designatedHeirId,
+  );
+
+  // Add a compact 1-line Era Annal digest for multi-year leaps
+  if (appliedYears >= 1) {
+    const yrsLabel = appliedYears >= 1000 ? `${Math.round(appliedYears).toLocaleString()}y` : `${appliedYears.toFixed(appliedYears % 1 === 0 ? 0 : 1)}y`;
+    chronicle = appendChronicle(
+      chronicle,
+      nextWorldYear,
+      'milestone',
+      `Leap +${yrsLabel} (${preset.label}): ${poisson.goodFortunes} fortunes, ${poisson.misfortunes} misfortunes, ${poisson.enlightenments} enlightenments${
+        interruptedByCrisis ? ' — INTERRUPTED BY CRISIS.' : '.'
+      }`,
+    );
+  }
+
+  let crisisTriggered: MortalCrisis | null = null;
+  if (interruptedByCrisis) {
+    crisisTriggered = buildInterruptCrisis(state, nextWorldYear, rng);
+  }
+
+  let nextState: GameState = {
+    ...state,
+    rngState: rng.getState(),
+    worldYear: nextWorldYear,
+    worldDay: nextWorldDay,
+    unattendedDrift: nextDrift,
+    character: {
+      ...state.character,
+      ageYears: nextAge,
+      currentAether: nextAether,
+      willHeart: nextWill,
+      designatedHeirId: nextHeirId,
+    },
+    family: nextFamily,
+    mortalWorld: {
+      ...state.mortalWorld,
+      gold: nextGold,
+      activeCrisis: crisisTriggered ?? state.mortalWorld.activeCrisis,
+    },
+    chronicle,
+  };
+
+  if (!state.stasisActive && nextAge >= maxLifespanNum) {
+    nextState = handleCharacterDeath(nextState, 'Lifespan Exhausted (Old Age)');
+  }
+
+  const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  return {
+    state: nextState,
+    requestedYears: dtYears,
+    appliedYears,
+    interruptedByCrisis,
+    crisisTriggered,
+    crisisProbability,
+    driftDelta: rawDriftDelta,
+    poisson,
+    elapsedMs: Number((t1 - t0).toFixed(3)),
+  };
+}
