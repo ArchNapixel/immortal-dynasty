@@ -67,8 +67,9 @@ import {
 } from './engine/will.ts';
 
 import { DuelArena } from './ui/DuelArena.tsx';
+import { WarRoom } from './ui/WarRoom.tsx';
 
-type ActiveTab = 'chronicle' | 'duel' | 'explorer';
+type ActiveTab = 'chronicle' | 'duel' | 'war' | 'explorer';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('chronicle');
@@ -259,7 +260,7 @@ export default function App() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-3">
           <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-400">
-                Immortal Dynasty · Phase 4
+                Immortal Dynasty · Phase 5
               </p>
             <h1 className="text-lg font-bold tracking-tight text-slate-50">
               {gameState.dynastyName}
@@ -294,6 +295,20 @@ export default function App() {
               }`}
             >
               Personal Duel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowSetup(false);
+                setActiveTab('war');
+              }}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                activeTab === 'war'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              Citadel &amp; War
             </button>
             <button
               type="button"
@@ -462,6 +477,10 @@ export default function App() {
       ) : activeTab === 'duel' ? (
         <main className="mx-auto max-w-6xl px-5 py-6">
           <DuelArena gameState={gameState} />
+        </main>
+      ) : activeTab === 'war' ? (
+        <main className="mx-auto max-w-7xl px-5 py-6">
+          <WarRoom gameState={gameState} />
         </main>
       ) : activeTab === 'explorer' ? (
         <main className="mx-auto max-w-5xl px-5 py-6">
