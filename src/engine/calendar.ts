@@ -121,7 +121,7 @@ export const REGENT_PRESETS: Readonly<
     goldMult: 0.85,
     driftRate: 0.65,
     crisisMult: 0.75,
-    description: '+20% Aether rate, lower crisis & drift, reduced expansion income.',
+    description: '+20% Qi rate, lower crisis & drift, reduced expansion income.',
   },
   aggressive_expansion: {
     id: 'aggressive_expansion',
@@ -139,7 +139,7 @@ export const REGENT_PRESETS: Readonly<
     goldMult: 1.1,
     driftRate: 0.95,
     crisisMult: 0.95,
-    description: 'Balanced Aether & treasury growth with steady Will-Heart recovery.',
+    description: 'Balanced Qi & treasury growth with steady Will-Heart recovery.',
   },
 });
 
@@ -278,7 +278,7 @@ function buildInterruptCrisis(state: GameState, year: number, rng: SeededRng): M
 
 /**
  * Executes an O(1) analytical macro-tick across `dtYears` (days, years, centuries, or eons).
- * Enforces the 1-Crisis Interrupt Budget, closed-form Aether/income integration,
+ * Enforces the 1-Crisis Interrupt Budget, closed-form Qi/income integration,
  * Poisson discrete event sampling, and lifespan/heir checks.
  */
 export function executeCalendarLeap(
@@ -336,7 +336,7 @@ export function executeCalendarLeap(
     borderSparks: samplePoisson(0.07 * preset.crisisMult * appliedYears, rng),
   };
 
-  // Closed-form Aether integration (with Channel Blockage affliction penalty if present)
+  // Closed-form Qi integration (with Channel Blockage affliction penalty if present)
   const blockagePenalty = state.afflictions.some((a) => a.id === 'channel_blockage') ? 0.8 : 1.0;
   let nextAether = state.character.currentAether;
   if (state.character.realm > 0) {
@@ -346,13 +346,30 @@ export function executeCalendarLeap(
     nextAether = serializeBigNum(accumulateQi(cur, effectiveRate, appliedYears));
   }
 
+  const prevTotalDays = (state.worldYear - 1) * 365 + (state.worldDay - 1);
+  const nextExactYear = state.worldYear + (state.worldDay - 1) / 365 + appliedYears;
+  const nextWorldYear = Math.floor(nextExactYear + 1e-9);
+  const nextWorldDay = Math.max(
+    1,
+    Math.min(365, Math.floor((nextExactYear - nextWorldYear) * 365 + 1e-9) + 1),
+  );
+  const nextTotalDays = (nextWorldYear - 1) * 365 + (nextWorldDay - 1);
+  const accruedByRate = (annualRate: number): number => {
+    if (annualRate <= 0) return 0;
+    if (appliedYears >= 1) return Math.round(annualRate * appliedYears);
+    return Math.max(
+      0,
+      Math.floor((nextTotalDays * annualRate) / 365 + 1e-9) -
+        Math.floor((prevTotalDays * annualRate) / 365 + 1e-9),
+    );
+  };
+
   // Closed-form treasury, prestige & Active Focus passive progression
   const focus = state.mortalWorld.activeFocus ?? 'martial_tempering';
   const estateFocusBonus =
     focus === 'estate_stewardship' ? 1.6 : focus === 'help_family' ? 1.35 : 1.0;
-  const passiveGold = Math.round(
-    (state.mortalWorld.estates * 22 + 10) * preset.goldMult * estateFocusBonus * appliedYears,
-  );
+  const passiveGoldAnnual = (state.mortalWorld.estates * 22 + 10) * preset.goldMult * estateFocusBonus;
+  const passiveGold = accruedByRate(passiveGoldAnnual);
   const eventGold =
     Math.min(500_000, poisson.goodFortunes * 18) - Math.min(250_000, poisson.misfortunes * 12);
   const nextGold = Math.max(0, state.mortalWorld.gold + passiveGold + eventGold);
@@ -379,11 +396,9 @@ export function executeCalendarLeap(
       const relicBonus =
         state.originRelic === 'archmaster_ring' || state.originRelic === 'rune_tablet' ? 1.2 : 1.0;
       const stageFactor = isChildPlay ? 0.55 : 1.0;
-      const gained = Math.round(
-        (yearlyRateByRank[nextMortalRank] ?? 15) * relicBonus * stageFactor * appliedYears,
-      );
+      const gained = accruedByRate((yearlyRateByRank[nextMortalRank] ?? 15) * relicBonus * stageFactor);
       nextMartialProgress = Math.min(100, nextMartialProgress + gained);
-      nextResonance = Math.min(100, nextResonance + Math.round((isChildPlay ? 6 : 4) * appliedYears));
+      nextResonance = Math.min(100, nextResonance + accruedByRate(isChildPlay ? 6 : 4));
 
       if (nextMartialProgress >= 100) {
         if (nextMortalRank === 1) {
@@ -397,24 +412,21 @@ export function executeCalendarLeap(
         }
       }
     } else if (focus === 'quiet_contemplation' || focus === 'study_letters') {
-      nextResonance = Math.min(100, nextResonance + Math.round(9 * appliedYears));
+      nextResonance = Math.min(100, nextResonance + accruedByRate(9));
     } else if (focus === 'help_family') {
-      nextResonance = Math.min(100, nextResonance + Math.round(3 * appliedYears));
+      nextResonance = Math.min(100, nextResonance + accruedByRate(3));
     }
 
     if (!nextCatalyst && nextResonance >= 100) {
       nextCatalyst = 'fated_treasure';
       focusChronicleNote =
         focusChronicleNote ??
-        `DESTINY CATALYST: Sustained Aether Resonance unlocked Fated Treasure Awakening!`;
+        `DESTINY CATALYST: Sustained Qi Resonance unlocked Fated Treasure Awakening!`;
     }
   }
 
   // Refresh Major Activity charges as calendar time advances (max 2 per year; +1 per 6 months)
   const prevHalfYears = Math.floor((state.worldYear * 365 + (state.worldDay - 1)) / 182);
-  const nextExactYear = state.worldYear + (state.worldDay - 1) / 365 + appliedYears;
-  const nextWorldYear = Math.floor(nextExactYear);
-  const nextWorldDay = Math.max(1, Math.min(365, Math.floor((nextExactYear - nextWorldYear) * 365) + 1));
   const nextHalfYears = Math.floor((nextWorldYear * 365 + (nextWorldDay - 1)) / 182);
   const activityRefill = Math.max(0, nextHalfYears - prevHalfYears);
   const nextActivitiesRemaining = Math.min(
@@ -488,7 +500,7 @@ export function executeCalendarLeap(
     crisisTriggered = buildInterruptCrisis(state, nextWorldYear, rng);
   }
 
-  // Trigger Age 10 Aether Root Testing Ceremony automatically when crossing age 10!
+  // Trigger Age 10 Spirit Root Testing Ceremony automatically when crossing age 10!
   let pendingEvent: LifeEventPopup | null = state.mortalWorld.pendingEvent ?? null;
   if (
     !pendingEvent &&
@@ -510,9 +522,9 @@ export function executeCalendarLeap(
     state.mortalWorld.orderRank !== 'none' && state.mortalWorld.orderRank !== 'rogue_cultivator';
   const orderContribGain =
     inOrder && (focus === 'estate_stewardship' || focus === 'help_family')
-      ? Math.round(28 * appliedYears)
+      ? accruedByRate(28)
       : inOrder
-        ? Math.round(8 * appliedYears)
+        ? accruedByRate(8)
         : 0;
 
   let nextState: GameState = {

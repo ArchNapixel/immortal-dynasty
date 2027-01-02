@@ -46,7 +46,7 @@ export const CLAN_LEGACY_TREES: readonly {
   readonly name: string;
   readonly perTierBonus: string;
 }[] = Object.freeze([
-  { id: 'bloodline_purity', name: 'Bloodline Purity', perTierBonus: '+5% hereditary bloodline purity & Aether Root roll per tier' },
+  { id: 'bloodline_purity', name: 'Bloodline Purity', perTierBonus: '+5% hereditary bloodline purity & Spirit Root roll per tier' },
   { id: 'blade_heritage', name: 'Blade Heritage', perTierBonus: '+6% personal duel & legion attack power per tier' },
   { id: 'alchemy_lineage', name: 'Alchemy Lineage', perTierBonus: '+8% elixir purity & -10% Alchemical Toxicity per tier' },
   { id: 'grand_diplomacy', name: 'Grand Diplomacy', perTierBonus: '+10 House Prestige & +12% Renown gain per tier' },

@@ -3,7 +3,7 @@
  *
  * 10 Tiers × 4 Grades (`Mortal → Earth → Heaven → Primordial`) across
  * Core Methods, Combat Arts, Movement Arts, and Auxiliary Tomes,
- * gated by Aether Root, Comprehension, and Order Contribution.
+ * gated by Spirit Root, Comprehension, and Order Contribution.
  */
 
 import type { AffinityId } from './duel.ts';
@@ -104,7 +104,7 @@ export const STARTER_ARCHIVE_TOMES: readonly AscensionTome[] = Object.freeze([
 ]);
 
 /**
- * Checks whether a character meets the Aether Root, Comprehension, and Order Contribution
+ * Checks whether a character meets the Spirit Root, Comprehension, and Order Contribution
  * gates to study or be bestowed a Tome from the Grand Archive.
  */
 export function canStudyTome(params: {
@@ -116,7 +116,7 @@ export function canStudyTome(params: {
   if (ROOT_RANK[params.rootQuality] < ROOT_RANK[params.tome.minRootQuality]) {
     return {
       allowed: false,
-      reason: `Requires at least ${params.tome.minRootQuality} Aether Root.`,
+      reason: `Requires at least ${params.tome.minRootQuality} Spirit Root.`,
     };
   }
   if (params.comprehension < params.tome.minComprehension) {

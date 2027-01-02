@@ -39,11 +39,11 @@ export const ELIXIR_CATEGORIES: readonly {
   readonly name: string;
   readonly effectSummary: string;
 }[] = Object.freeze([
-  { id: 'ascension', name: 'Ascension Elixir', effectSummary: 'Directly surges Aether Pool accumulation.' },
+  { id: 'ascension', name: 'Ascension Elixir', effectSummary: 'Directly surges Qi Pool accumulation.' },
   { id: 'breakthrough', name: 'Breakthrough Elixir', effectSummary: 'Boosts Major Realm crossing odds.' },
   { id: 'lifespan', name: 'Lifespan Elixir', effectSummary: 'Extends Max Lifespan (diminishing returns).' },
   { id: 'recovery_detox', name: 'Recovery & Detox Elixir', effectSummary: 'Heals Vitality and purges Alchemical Toxicity.' },
-  { id: 'aptitude_root', name: 'Aptitude / Root Elixir', effectSummary: 'Refines Aether Root purity & comprehension.' },
+  { id: 'aptitude_root', name: 'Aptitude / Root Elixir', effectSummary: 'Refines Spirit Root purity & comprehension.' },
   { id: 'legion_war', name: 'Legion War Elixir', effectSummary: 'Buffs million-scale legions in Grand Warfare.' },
 ]);
 

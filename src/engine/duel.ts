@@ -61,7 +61,7 @@ export type DuelActionKind =
 
 export interface DuelActionPayload {
   readonly kind: DuelActionKind;
-  /** Optional sub-mode: e.g. 'light' | 'heavy' | 'guard' | 'evade' | 'heal' | 'detox' | 'aether' | 'flank' | 'intercept' | 'domain' | 'blood_finisher' | 'escape' */
+  /** Optional sub-mode: e.g. 'light' | 'heavy' | 'guard' | 'evade' | 'heal' | 'detox' | 'qi' | 'flank' | 'intercept' | 'domain' | 'blood_finisher' | 'escape' */
   readonly variant?: string;
 }
 
@@ -478,7 +478,7 @@ export function createPersonalDuel(
         turn: 1,
         actor: 'system',
         text: mortalChasmActive
-          ? `THE MORTAL CHASM: ${player.name} (${player.title}) faces ${enemy.name} (${enemy.title}) — mundane steel suffers 92% Aether Barrier suppression!`
+          ? `THE MORTAL CHASM: ${player.name} (${player.title}) faces ${enemy.name} (${enemy.title}) — mundane steel suffers 92% Qi Barrier suppression!`
           : `DUEL BEGINS: ${player.name} (${player.title}) vs. ${enemy.name} (${enemy.title}) · ${badge.label}.`,
       },
     ],
@@ -680,7 +680,7 @@ export function executeDuelTurn(state: DuelState, action: DuelActionPayload): Du
         domainMult,
         variance: rng.float(0.95, 1.05),
         staggeredTarget: enemyStaggered,
-        mortalChasmSuppressed: false, // Relics can pierce Aether Barriers
+        mortalChasmSuppressed: false, // Relics can pierce Qi Barriers
       });
       player = {
         ...player,
@@ -712,7 +712,7 @@ export function executeDuelTurn(state: DuelState, action: DuelActionPayload): Du
           actor: 'player',
           text: `${player.name} drank a Purifying Elixir (-40 Toxicity, cleansed Burn/Poison).`,
         });
-      } else if (variant === 'aether') {
+      } else if (variant === 'qi') {
         const gain = mul(player.maxAether, 0.45);
         player = {
           ...player,
@@ -723,7 +723,7 @@ export function executeDuelTurn(state: DuelState, action: DuelActionPayload): Du
         log.push({
           turn,
           actor: 'player',
-          text: `${player.name} drank an Aether Spirit Elixir (+${formatBigNum(gain)} Aether, +18 Toxicity).`,
+          text: `${player.name} drank an Qi Spirit Elixir (+${formatBigNum(gain)} Qi, +18 Toxicity).`,
         });
       } else {
         const heal = mul(player.maxVitality, 0.36);

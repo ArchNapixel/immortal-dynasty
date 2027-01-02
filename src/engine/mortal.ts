@@ -153,7 +153,7 @@ export interface MortalWorldState {
   readonly activitiesRemaining: number;
   /** True when Martial Mastery hits 100% at Rank 2..4 and requires a Combat Trial victory to promote. */
   readonly rankTrialPending: boolean;
-  /** Whether the Age 10 Aether Root Testing Ceremony has occurred. */
+  /** Whether the Age 10 Spirit Root Testing Ceremony has occurred. */
   readonly rootTested: boolean;
   /** Current Arcane Order / Sect membership rank. */
   readonly orderRank: OrderRankId;
@@ -233,7 +233,7 @@ export const STARTING_ORIGINS: readonly OriginDefinition[] = Object.freeze([
     hasAetherRoot: false,
     rootQuality: 'none',
     description:
-      'Command feudal estates, coin, and sworn retainers—yet remain completely mortal until your bloodline uncovers an Aether Vein or catalyst.',
+      'Command feudal estates, coin, and sworn retainers—yet remain completely mortal until your bloodline uncovers an Qi Vein or catalyst.',
   },
   {
     id: 'wandering_prodigy',
@@ -253,7 +253,7 @@ export const STARTING_ORIGINS: readonly OriginDefinition[] = Object.freeze([
   },
   {
     id: 'minor_order',
-    name: 'Initiate of a Minor Order',
+    name: 'Initiate of a Minor Sect',
     subtitle: 'Threshold of Realm 1',
     startingAge: 16,
     startsAscendant: true,
@@ -265,7 +265,7 @@ export const STARTING_ORIGINS: readonly OriginDefinition[] = Object.freeze([
     hasAetherRoot: true,
     rootQuality: 'impure',
     description:
-      'Step directly onto Realm 1 (Body Tempering) with an awakened Aether Root and modest order backing.',
+      'Step directly onto Realm 1 (Body Tempering) with an awakened Spirit Root and modest order backing.',
   },
   {
     id: 'immortal_born',
@@ -297,8 +297,8 @@ export const ORIGIN_RELICS: readonly RelicDefinition[] = Object.freeze([
     id: 'sovereign_mirror',
     name: 'Cracked Sovereign Mirror',
     aspect: 'Wealth',
-    boon: 'Duplicates coin, Aether Stones, or Artifacts for steep trade leverage.',
-    drawback: 'Costs Aether and lifespan on high-tier duplications.',
+    boon: 'Duplicates coin, Qi Stones, or Artifacts for steep trade leverage.',
+    drawback: 'Costs Qi and lifespan on high-tier duplications.',
   },
   {
     id: 'archmaster_ring',
@@ -311,7 +311,7 @@ export const ORIGIN_RELICS: readonly RelicDefinition[] = Object.freeze([
     id: 'rune_tablet',
     name: 'Heaven-Defying Rune Tablet',
     aspect: 'Comprehension',
-    boon: 'Boosts Law Comprehension, martial breakthroughs, and Aether Resonance.',
+    boon: 'Boosts Law Comprehension, martial breakthroughs, and Qi Resonance.',
     drawback: 'Invites harsher Heavenly Tribulations.',
   },
   {
@@ -333,11 +333,11 @@ export const ORIGIN_RELICS: readonly RelicDefinition[] = Object.freeze([
 export const AWAKENING_PATHWAYS: readonly PathwayDefinition[] = Object.freeze([
   {
     id: 'bloodline_inheritance',
-    name: 'Generational Aether Root Inheritance',
+    name: 'Generational Spirit Root Inheritance',
     shortLabel: 'Bloodline Gamble',
     description:
-      'Marry into arcane-touched lines and raise progeny until your designated Heir awakens a latent Aether Root.',
-    requirementsText: 'Designate a living Heir born with an Aether Root, then pass the torch.',
+      'Marry into arcane-touched lines and raise progeny until your designated Heir awakens a latent Spirit Root.',
+    requirementsText: 'Designate a living Heir born with an Spirit Root, then pass the torch.',
   },
   {
     id: 'fated_treasure',
@@ -352,7 +352,7 @@ export const AWAKENING_PATHWAYS: readonly PathwayDefinition[] = Object.freeze([
     name: 'Forced Channel Cleansing',
     shortLabel: 'Archmaster Oath',
     description:
-      'Earn the favor or oath-debt of a passing High-Realm Archmaster who forcibly carves an Aether Root into your meridians.',
+      'Earn the favor or oath-debt of a passing High-Realm Archmaster who forcibly carves an Spirit Root into your meridians.',
     requirementsText: 'Mortal Prestige >= 45 (or Catalyst) + Will-Heart >= 50 (costs 25 Will-Heart).',
   },
   {
@@ -440,7 +440,7 @@ export function createInitialMortalWorld(originId: FounderOriginId): MortalWorld
 }
 
 /**
- * Deterministically rolls a mortal character's innate Aether Root at the Age 10 Testing Ceremony:
+ * Deterministically rolls a mortal character's innate Spirit Root at the Age 10 Testing Ceremony:
  * ~40% None (Rootless), ~46% Trash/Impure (dominant awakened root), ~10% Dual, ~3% Celestial, ~1% Mutant.
  */
 export function rollInnateAetherRoot(seed: string, originId: FounderOriginId): AetherRootQuality {
@@ -471,7 +471,7 @@ export function buildRootTestingCeremony(state: GameState, forcedRoot?: AetherRo
       kind: 'root_ceremony',
       age,
       title: 'Age 10 · The Testing Stone Remains Dark',
-      body: `A traveling envoy pressed ${state.character.name}'s palm to the Aether Testing Stone. Not a single spark answered. The envoy turned away without a word—zero Orders will accept a rootless mortal. Only the 5 Mortal-to-Immortal Pathways remain.`,
+      body: `A traveling envoy pressed ${state.character.name}'s palm to the Qi Testing Stone. Not a single spark answered. The envoy turned away without a word—zero Orders will accept a rootless mortal. Only the 5 Mortal-to-Immortal Pathways remain.`,
       rolledRoot,
       choices: [
         {
@@ -493,14 +493,14 @@ export function buildRootTestingCeremony(state: GameState, forcedRoot?: AetherRo
       {
         id: 'go_rogue',
         label: 'Refuse Servitude — Walk the Rogue Cultivator Path',
-        hint: 'Stay independent at Realm 1 L1 with slow Aether rate & zero Order protection',
+        hint: 'Stay independent at Realm 1 L1 with slow Qi rate & zero Order protection',
       },
     ];
     if (isNoble) {
       choices.push({
         id: 'noble_bribe_outer',
         label: 'Spend 200 Gold & House Favors for an Outer Gate Seat',
-        hint: 'Mortal Noble privilege: buy Outer Disciple entry in a Minor Order (-200 Gold)',
+        hint: 'Mortal Noble privilege: buy Outer Disciple entry in a Minor Sect (-200 Gold)',
       });
     }
     return {
@@ -519,8 +519,8 @@ export function buildRootTestingCeremony(state: GameState, forcedRoot?: AetherRo
       id: `ceremony-${state.worldYear}`,
       kind: 'root_ceremony',
       age,
-      title: 'Age 10 · Dual-Element Aether Root Awakened',
-      body: `Twin hues of Aether shone cleanly from the Testing Stone! Ashvale Frontier Order offered an immediate Outer Disciple robe, while Ironcrest Great House granted a token to attempt their competitive Outer Court Exam.`,
+      title: 'Age 10 · Dual-Element Spirit Root Awakened',
+      body: `Twin hues of Qi shone cleanly from the Testing Stone! Ashvale Frontier Order offered an immediate Outer Disciple robe, while Ironcrest Great House granted a token to attempt their competitive Outer Court Exam.`,
       rolledRoot,
       choices: [
         {
@@ -531,7 +531,7 @@ export function buildRootTestingCeremony(state: GameState, forcedRoot?: AetherRo
         {
           id: 'exam_great_house',
           label: 'Attempt Ironcrest Great House Entrance Exam',
-          hint: '65% pass odds for Great House Outer Court (+40% Aether rate); failure leaves you Rogue',
+          hint: '65% pass odds for Great House Outer Court (+40% Qi rate); failure leaves you Rogue',
         },
       ],
     };
@@ -544,8 +544,8 @@ export function buildRootTestingCeremony(state: GameState, forcedRoot?: AetherRo
     age,
     title:
       rolledRoot === 'mutant'
-        ? 'Age 10 · World-Shaking Mutant Aether Root!'
-        : 'Age 10 · Single Celestial Aether Root!',
+        ? 'Age 10 · World-Shaking Mutant Spirit Root!'
+        : 'Age 10 · Single Celestial Spirit Root!',
     body: `A pillar of pure radiance pierced the clouds above the Testing Stone! Elders from rival powers immediately arrived to bid for ${state.character.name}'s allegiance—though envious prodigies already glare from the shadows.`,
     rolledRoot,
     choices: [
@@ -557,7 +557,7 @@ export function buildRootTestingCeremony(state: GameState, forcedRoot?: AetherRo
       {
         id: 'join_great_inner',
         label: 'Ironcrest Great House · Inner Disciple',
-        hint: 'Elite Aether Vein (+65% Aether rate, Earth Foundation, fierce rivals)',
+        hint: 'Elite Qi Vein (+65% Qi rate, Earth Foundation, fierce rivals)',
       },
       {
         id: 'join_wandering_elder',
@@ -650,7 +650,7 @@ export function resolveLifeEventPopup(state: GameState, choiceId: string): GameS
         'mortal',
         0.55,
         0,
-        `Age ${ev.age}: Trash Impure Root rejected by Great Houses. Entered Ashvale Frontier Order as a menial Handyman (Realm 1 L1, 0.55× Aether rate).`,
+        `Age ${ev.age}: Trash Impure Root rejected by Great Houses. Entered Ashvale Frontier Order as a menial Handyman (Realm 1 L1, 0.55× Qi rate).`,
       );
     }
 
@@ -695,7 +695,7 @@ export function resolveLifeEventPopup(state: GameState, choiceId: string): GameS
           'earth',
           1.4,
           40,
-          `Age ${ev.age}: Passed the brutal Ironcrest Great House Entrance Exam! Entered the Outer Court (Earth Foundation, 1.4× Aether rate)!`,
+          `Age ${ev.age}: Passed the brutal Ironcrest Great House Entrance Exam! Entered the Outer Court (Earth Foundation, 1.4× Qi rate)!`,
         );
       }
       return enterRealm1(
@@ -726,7 +726,7 @@ export function resolveLifeEventPopup(state: GameState, choiceId: string): GameS
         'earth',
         1.75,
         80,
-        `Age ${ev.age}: Recruited as an Inner Disciple of Ironcrest Great House (1.75× Aether rate)!`,
+        `Age ${ev.age}: Recruited as an Inner Disciple of Ironcrest Great House (1.75× Qi rate)!`,
       );
     }
 
@@ -843,9 +843,9 @@ const EARLY_CHILDHOOD_EVENTS: readonly Omit<LifeEventPopup, 'id' | 'age'>[] = Ob
   {
     kind: 'childhood',
     title: 'Strange Glowing Pebble by the Brook',
-    body: 'While wading in a cold creek, you pulled up a warm pebble humming faintly with Aether.',
+    body: 'While wading in a cold creek, you pulled up a warm pebble humming faintly with Qi.',
     choices: [
-      { id: 'keep_pebble', label: 'Hide It Beneath Your Pillow', hint: '+12% Aether Resonance', effects: { resonanceDelta: 12 } },
+      { id: 'keep_pebble', label: 'Hide It Beneath Your Pillow', hint: '+12% Qi Resonance', effects: { resonanceDelta: 12 } },
       { id: 'sell_peddler', label: 'Sell It to a Passing Peddler', hint: '+35 Gold', effects: { goldDelta: 35 } },
     ],
   },
@@ -891,7 +891,7 @@ const CHILDHOOD_EVENTS: readonly Omit<LifeEventPopup, 'id' | 'age'>[] = Object.f
   {
     kind: 'childhood',
     title: "Wandering Bard's Tale of Immortals",
-    body: 'A scarred bard sang of Sword-Saints splitting mountains and ancient Aether Veins.',
+    body: 'A scarred bard sang of Sword-Saints splitting mountains and ancient Qi Veins.',
     choices: [
       { id: 'memorize_verses', label: 'Memorize Every Verse & Stance', hint: '+10% Resonance, +6 Will-Heart', effects: { resonanceDelta: 10, willDelta: 6 } },
       { id: 'pickpocket_crowd', label: 'Cut Purses While the Crowd Listens', hint: '+55 Gold, +12 Blood Karma', effects: { goldDelta: 55, karmaDelta: 12 } },
@@ -1026,10 +1026,10 @@ export function performLifeActivity(
           state.chronicle,
           state.worldYear,
           'milestone',
-          `Age ${Math.floor(state.character.ageYears)}: Studied in the ${state.mortalWorld.orderName ?? 'Order'} Scripture Hall (+Aether, +8 Will-Heart, +12 Contrib).`,
+          `Age ${Math.floor(state.character.ageYears)}: Studied in the ${state.mortalWorld.orderName ?? 'Order'} Scripture Hall (+Qi, +8 Will-Heart, +12 Contrib).`,
         ),
       },
-      message: 'Studied in the Scripture Hall (+Aether, +8 Will, +12 Contrib).',
+      message: 'Studied in the Scripture Hall (+Qi, +8 Will, +12 Contrib).',
     };
   }
 
@@ -1128,10 +1128,10 @@ export function performLifeActivity(
         state.chronicle,
         state.worldYear,
         'breakthrough',
-        `ORDER PROMOTION! Rose to ${nextRank.replace('_', ' ').toUpperCase()} in ${state.mortalWorld.orderName ?? 'your Order'} (+30% Aether absorption)!`,
+        `ORDER PROMOTION! Rose to ${nextRank.replace('_', ' ').toUpperCase()} in ${state.mortalWorld.orderName ?? 'your Order'} (+30% Qi absorption)!`,
       ),
     },
-    message: `Promoted to ${nextRank.replace('_', ' ')} (+30% Aether rate)!`,
+    message: `Promoted to ${nextRank.replace('_', ' ')} (+30% Qi rate)!`,
   };
 }
 
@@ -1474,7 +1474,7 @@ export function handleCharacterDeath(state: GameState, causeOfDeath: string): Ga
   const remainingFamily = state.family.filter((m) => m.id !== heir.id && m.relation !== 'spouse');
 
   const chronicleMsg = heirAwakens
-    ? `${fallen.name} perished (${causeOfDeath}). Control transfers to Generation ${state.generation + 1} Heir ${heir.name}, whose latent ${heir.rootQuality} Aether Root ignites — stepping onto Realm 1 (Body Tempering)!`
+    ? `${fallen.name} perished (${causeOfDeath}). Control transfers to Generation ${state.generation + 1} Heir ${heir.name}, whose latent ${heir.rootQuality} Spirit Root ignites — stepping onto Realm 1 (Body Tempering)!`
     : `${fallen.name} perished (${causeOfDeath}). Control transfers strictly to Generation ${state.generation + 1} Heir ${heir.name} (${stage.displayName}).`;
 
   return {
@@ -1555,7 +1555,7 @@ export function trainMortalMartialArts(state: GameState): GameState {
       chronicle,
       state.worldYear,
       'milestone',
-      `DESTINY CATALYST: Years of mortal striving stirred Aether Resonance — a Fated Treasure Awakening rumor reached ${state.dynastyName}!`,
+      `DESTINY CATALYST: Years of mortal striving stirred Qi Resonance — a Fated Treasure Awakening rumor reached ${state.dynastyName}!`,
     );
   }
 
@@ -1584,7 +1584,7 @@ export function trainMortalMartialArts(state: GameState): GameState {
 
 /**
  * Arranges a marriage alliance (optionally targeting a minor arcane house for higher
- * chance of birthing an Heir with a latent Aether Root).
+ * chance of birthing an Heir with a latent Spirit Root).
  */
 export function seekMarriageAlliance(state: GameState, arcaneHouse: boolean): GameState {
   if (state.gameOver) return state;
@@ -1633,13 +1633,13 @@ export function seekMarriageAlliance(state: GameState, arcaneHouse: boolean): Ga
       state.chronicle,
       state.worldYear,
       'dynasty',
-      `${state.character.name} wed ${spouseName}${hasRoot ? ' (carries a latent Aether Root bloodline!)' : ''}.`,
+      `${state.character.name} wed ${spouseName}${hasRoot ? ' (carries a latent Spirit Root bloodline!)' : ''}.`,
     ),
   };
 }
 
 /**
- * Raises a new child with a living spouse; inherits Aether Root probability boosted by
+ * Raises a new child with a living spouse; inherits Spirit Root probability boosted by
  * spouse lineage, arcane origin, and hidden Tier-0 Destiny Pity.
  */
 export function sireProgeny(state: GameState): GameState {
@@ -1650,7 +1650,7 @@ export function sireProgeny(state: GameState): GameState {
   const rng = createRng(state.seed, state.rngState);
   const childName = `${rng.pick(FIRST_NAMES)} ${state.dynastyName.replace(/^House\s+/i, '')}`;
 
-  // Tier-0 Destiny Pity boosts child Aether Root chance so bloodlines don't stall endlessly
+  // Tier-0 Destiny Pity boosts child Spirit Root chance so bloodlines don't stall endlessly
   const pityBonus = state.mortalWorld.aetherResonance / 200; // up to +0.50
   const baseRootChance =
     (spouse.hasAetherRoot ? 0.45 : 0.14) +
@@ -1706,7 +1706,7 @@ export function sireProgeny(state: GameState): GameState {
       state.worldYear,
       'dynasty',
       `A child, ${childName}, was born to ${state.dynastyName}${
-        hasRoot ? ` — blessed with a ${rootQuality} Aether Root!` : ' (mortal constitution).'
+        hasRoot ? ` — blessed with a ${rootQuality} Spirit Root!` : ' (mortal constitution).'
       }`,
     ),
   };
@@ -1725,7 +1725,7 @@ export function launchFrontierExpedition(state: GameState): GameState {
   const nextResonance = Math.min(100, state.mortalWorld.aetherResonance + resonanceGain);
 
   let catalyst = state.mortalWorld.catalystUnlocked;
-  let msg = `Frontier expedition returned with +${goldFound} Gold and heightened Aether Resonance (${nextResonance}%).`;
+  let msg = `Frontier expedition returned with +${goldFound} Gold and heightened Qi Resonance (${nextResonance}%).`;
 
   if (!catalyst && (nextResonance >= 100 || rng.chance(0.28))) {
     catalyst = rng.chance(0.55) ? 'fated_treasure' : 'forced_cleansing';
@@ -1823,7 +1823,7 @@ export function attemptAwakeningPathway(
         return {
           state,
           succeeded: false,
-          reason: 'Requires a living designated Heir born with a latent Aether Root.',
+          reason: 'Requires a living designated Heir born with a latent Spirit Root.',
         };
       }
       const next = handleCharacterDeath(state, 'Abdicated & passed the torch to an awakened Heir');
@@ -1853,7 +1853,7 @@ export function attemptAwakeningPathway(
         0,
         120,
         0,
-        `FATED TREASURE AWAKENING: ${state.character.name} consumed a Celestial Spirit Fruit, forcibly igniting an Earth-grade Aether Root and crossing into Realm 1 (Body Tempering)!`,
+        `FATED TREASURE AWAKENING: ${state.character.name} consumed a Celestial Spirit Fruit, forcibly igniting an Earth-grade Spirit Root and crossing into Realm 1 (Body Tempering)!`,
       );
       return { state: next, succeeded: true, reason: 'Awakened via Fated Treasure!' };
     }
@@ -1877,7 +1877,7 @@ export function attemptAwakeningPathway(
         0,
         0,
         0,
-        `FORCED CHANNEL CLEANSING: A passing Archmaster defied World-Will to carve an Aether Root into ${state.character.name} in an agonizing baptism — stepping onto Realm 1 (Body Tempering)!`,
+        `FORCED CHANNEL CLEANSING: A passing Archmaster defied World-Will to carve an Spirit Root into ${state.character.name} in an agonizing baptism — stepping onto Realm 1 (Body Tempering)!`,
       );
       return { state: next, succeeded: true, reason: 'Awakened via Forced Channel Cleansing!' };
     }
@@ -1995,9 +1995,9 @@ function maybeGenerateMortalCrisis(state: GameState, rng: SeededRng): MortalCris
         year: state.worldYear,
         title: 'The Unbridgeable Chasm',
         description:
-          'A lone Realm 1 Layer 1 rogue ascendant demands tribute at the gate. Even a Peak Martial Grandmaster cannot pierce an Aether Barrier.',
+          'A lone Realm 1 Layer 1 rogue ascendant demands tribute at the gate. Even a Peak Martial Grandmaster cannot pierce an Qi Barrier.',
         choices: [
-          { id: 'kneel', label: 'Offer Respect & Tribute (50 Gold)', hint: 'Survive and gain +15 Aether Resonance' },
+          { id: 'kneel', label: 'Offer Respect & Tribute (50 Gold)', hint: 'Survive and gain +15 Qi Resonance' },
           { id: 'defy', label: 'Draw Mundane Steel in Defiance', hint: 'Near-certain fatal blow without Ascendant power' },
         ],
       };
@@ -2041,7 +2041,7 @@ export function resolveMortalCrisis(state: GameState, choiceId: string): GameSta
         next.chronicle,
         next.worldYear,
         'war',
-        `${next.character.name} barely survived defying a Realm 1 Ascendant, gaining +30% Aether Resonance!`,
+        `${next.character.name} barely survived defying a Realm 1 Ascendant, gaining +30% Qi Resonance!`,
       ),
     };
   }
@@ -2058,7 +2058,7 @@ export function resolveMortalCrisis(state: GameState, choiceId: string): GameSta
         next.chronicle,
         next.worldYear,
         'milestone',
-        `Paid tribute to the Realm 1 Ascendant and studied their Aether aura (+15% Resonance).`,
+        `Paid tribute to the Realm 1 Ascendant and studied their Qi aura (+15% Resonance).`,
       ),
     };
   }
@@ -2207,7 +2207,7 @@ export function resolveMortalCrisis(state: GameState, choiceId: string): GameSta
 /**
  * Advances the prologue lifespan clock by `deltaYears` (e.g. `0.25`, `1`, `5`).
  * Updates character aging, family aging & natural mortality, passive income,
- * Aether accumulation (if Ascendant), and rolls Mortal World crises.
+ * Qi accumulation (if Ascendant), and rolls Mortal World crises.
  */
 export function advancePrologueTime(state: GameState, deltaYears: number): GameState {
   if (state.gameOver || deltaYears <= 0) return state;
@@ -2242,7 +2242,7 @@ export function advancePrologueTime(state: GameState, deltaYears: number): GameS
     state.character.designatedHeirId,
   );
 
-  // Passive estate income & Aether accumulation if Ascendant
+  // Passive estate income & Qi accumulation if Ascendant
   const income = Math.round((state.mortalWorld.estates * 22 + 8) * deltaYears);
   let nextAether = state.character.currentAether;
   if (state.character.realm > 0) {

@@ -3,7 +3,7 @@
  *
  * Implements:
  * - Planar Ascension (Solo vs. Immortal Ark, Lower-Plane Branches, Upper-Plane Suppression)
- * - World Aether Cycles (Golden Age 2×, Waning Age 0.25×, Great Cataclysm)
+ * - World Qi Cycles (Golden Age 2×, Waning Age 0.25×, Great Cataclysm)
  * - Late-Era Ancestral Bloodline Awakening (Era III+ Heir inheritance)
  * - Era V Immortal Council & Imperial Edicts
  * - Era VI Devotion & Tithe-Faith Economy
@@ -56,9 +56,9 @@ export const PLANE_LABELS: Readonly<Record<PlaneId, string>> = Object.freeze({
 export const AETHER_CYCLE_MODS: Readonly<
   Record<WorldAetherCycleId, { label: string; aetherMult: number; prodigyMult: number }>
 > = Object.freeze({
-  golden_age: { label: 'Golden Age (2× Aether)', aetherMult: 2.0, prodigyMult: 1.8 },
-  waning_age: { label: 'Waning Age (0.25× Aether)', aetherMult: 0.25, prodigyMult: 0.6 },
-  great_cataclysm: { label: 'Great Cataclysm (0.5× Aether · High Crisis)', aetherMult: 0.5, prodigyMult: 1.2 },
+  golden_age: { label: 'Golden Age (2× Qi)', aetherMult: 2.0, prodigyMult: 1.8 },
+  waning_age: { label: 'Waning Age (0.25× Qi)', aetherMult: 0.25, prodigyMult: 0.6 },
+  great_cataclysm: { label: 'Great Cataclysm (0.5× Qi · High Crisis)', aetherMult: 0.5, prodigyMult: 1.2 },
 });
 
 export function createInitialCosmicState(): CosmicEndgameState {
@@ -129,7 +129,7 @@ export function computePlanarSuppressionMultiplier(envoyPlane: PlaneId, targetPl
 }
 
 /**
- * Rotates the macro World Aether Cycle deterministically.
+ * Rotates the macro World Qi Cycle deterministically.
  */
 export function advanceWorldAetherCycle(
   cosmic: CosmicEndgameState,

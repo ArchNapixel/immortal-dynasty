@@ -5,7 +5,7 @@
  *   - `m === 0` and `e === 0` (canonical zero), OR
  *   - `1 <= |m| < 10` and `e` is a finite integer.
  *
- * Supports Qi / Aether scaling across all 100 Major Realms (1,000 stages) without
+ * Supports Qi / Qi scaling across all 100 Major Realms (1,000 stages) without
  * IEEE-754 overflow (`1e308`) or silent `NaN`/`Infinity` propagation.
  */
 
@@ -375,7 +375,7 @@ export function formatBigNum(x: BigNum, decimals = 2): string {
 }
 
 // ---------------------------------------------------------------------------
-// Qi / Aether Scaling Metrics & Combat Power Helpers
+// Qi / Qi Scaling Metrics & Combat Power Helpers
 // ---------------------------------------------------------------------------
 
 /**
@@ -388,8 +388,8 @@ export function logPowerIndex(bp: BigNum): number {
 }
 
 /**
- * Computes compound Qi / Aether accumulation rate from a base rate and scalar multipliers
- * (e.g. Aether Root, Leyline Harmony, Tome Mastery, World Aether Cycle).
+ * Computes compound Qi / Qi accumulation rate from a base rate and scalar multipliers
+ * (e.g. Spirit Root, Leyline Harmony, Tome Mastery, World Qi Cycle).
  */
 export function computeQiRate(baseRate: BigNum, multipliers: readonly number[]): BigNum {
   let result = baseRate;
@@ -404,7 +404,7 @@ export function computeQiRate(baseRate: BigNum, multipliers: readonly number[]):
 }
 
 /**
- * Computes analytical Qi / Aether gained over `durationYears` at a given yearly rate.
+ * Computes analytical Qi / Qi gained over `durationYears` at a given yearly rate.
  */
 export function accumulateQi(current: BigNum, ratePerYear: BigNum, durationYears: number): BigNum {
   if (!Number.isFinite(durationYears) || durationYears < 0) {
@@ -415,7 +415,7 @@ export function accumulateQi(current: BigNum, ratePerYear: BigNum, durationYears
 }
 
 /**
- * Returns a clamped `[0, 1]` progress fraction for Qi / Aether breakthrough bars
+ * Returns a clamped `[0, 1]` progress fraction for Qi / Qi breakthrough bars
  * that remains numerically stable even at `1e1000`.
  */
 export function progressRatio(current: BigNum, required: BigNum): number {

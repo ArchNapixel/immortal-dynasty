@@ -154,7 +154,7 @@ export function DuelArena({ gameState, initialHuntEnemy, onHuntResolved }: DuelA
 
             <div>
               <div className="flex justify-between">
-                <span className="text-[#b5ab98]">Aether Pool</span>
+                <span className="text-[#b5ab98]">Qi Pool</span>
                 <span className="font-mono-game text-sky-300">
                   {formatBigNum(duel.player.aether)} / {formatBigNum(duel.player.maxAether)}
                 </span>

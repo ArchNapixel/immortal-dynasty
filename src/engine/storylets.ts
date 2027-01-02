@@ -160,7 +160,7 @@ export function buildStoryletArcs(ctx: StoryletCallbackContext): readonly Storyl
             {
               id: 'accept_tutor',
               label: 'Accept Its Mentorship (Risk Hidden Agenda)',
-              outcomeText: `The Soul Remnant imparts a lost circulation trick (+10% Breakthrough, +25 Renown), while quietly absorbing stray Aether.`,
+              outcomeText: `The Soul Remnant imparts a lost circulation trick (+10% Breakthrough, +25 Renown), while quietly absorbing stray Qi.`,
               nextStage: null,
               effects: { breakthroughBonusPct: 10, renownDelta: 25 },
             },

@@ -87,7 +87,7 @@ export function CosmicEndgame({ gameState }: CosmicEndgameProps) {
       )}
 
       <div className="grid gap-4 lg:grid-cols-3 text-xs">
-        {/* Planar Ascension & World Aether Cycles */}
+        {/* Planar Ascension & World Qi Cycles */}
         <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
           <h3 className="font-semibold uppercase tracking-wider text-amber-400">
             Era III–IV · Planar Ascension
@@ -125,11 +125,11 @@ export function CosmicEndgame({ gameState }: CosmicEndgameProps) {
             onClick={() => {
               const next = advanceWorldAetherCycle(cosmic, `${gameState.seed}:cycle:${Date.now()}`);
               setCosmic(next);
-              setNotice(`World Aether Cycle shifted to ${AETHER_CYCLE_MODS[next.aetherCycle].label}.`);
+              setNotice(`World Qi Cycle shifted to ${AETHER_CYCLE_MODS[next.aetherCycle].label}.`);
             }}
             className="w-full rounded border border-slate-700 bg-slate-800 py-1.5 text-slate-200 hover:bg-slate-700"
           >
-            Rotate World Aether Cycle
+            Rotate World Qi Cycle
           </button>
         </section>
 

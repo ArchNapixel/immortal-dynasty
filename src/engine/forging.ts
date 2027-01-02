@@ -55,7 +55,7 @@ const KIND_LABELS: Readonly<Record<ForgeTargetKind, string>> = Object.freeze({
   hero_armor: 'Aegis Warplate',
   hero_ward: 'Sanctum Barrier Sigil',
   legion_armaments: 'Legion Halberd Panoply',
-  siege_cannon: 'Aether-Stone Siege Cannon',
+  siege_cannon: 'Qi-Stone Siege Cannon',
   star_sea_warship: 'Star-Sea Warship',
 });
 

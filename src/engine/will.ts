@@ -70,7 +70,7 @@ export const AFFLICTION_CATALOG: Readonly<Record<AfflictionId, Omit<Affliction, 
     channel_blockage: {
       id: 'channel_blockage',
       name: 'Channel Blockage',
-      effectText: '-20% Aether absorption until purged.',
+      effectText: '-20% Qi absorption until purged.',
       purgeCostGold: 140,
     },
     bloodthirsty: {
@@ -263,13 +263,13 @@ export function triggerLifespanGambit(
           state.chronicle,
           state.worldYear,
           'breakthrough',
-          `BLOOD-BURNING GAMBIT: ${state.character.name} ignited their vital essence to fill their Aether pool for an emergency breakthrough — suffering a permanent Soul Scar!`,
+          `BLOOD-BURNING GAMBIT: ${state.character.name} ignited their vital essence to fill their Qi pool for an emergency breakthrough — suffering a permanent Soul Scar!`,
         ),
       };
       return {
         state: next,
         succeeded: true,
-        message: 'Aether Pool surged to 100% for emergency breakthrough (inflicted Soul Scar).',
+        message: 'Qi Pool surged to 100% for emergency breakthrough (inflicted Soul Scar).',
       };
     }
 
@@ -370,7 +370,7 @@ export function attemptBreakthrough(
     ? options.targetFoundation ?? state.character.foundation
     : state.character.foundation;
 
-  // Foundation Aether cost modifier (Cracked costs less; Chaos costs significantly more)
+  // Foundation Qi cost modifier (Cracked costs less; Chaos costs significantly more)
   const foundationCostMult: Record<FoundationGradeId, number> = {
     cracked: 0.7,
     mortal: 1.0,
@@ -390,7 +390,7 @@ export function attemptBreakthrough(
       state,
       outcome: 'blocked',
       chanceUsed: 0,
-      message: `Insufficient Aether for ${FOUNDATION_GRADES[chosenFoundation].label} breakthrough.`,
+      message: `Insufficient Qi for ${FOUNDATION_GRADES[chosenFoundation].label} breakthrough.`,
     };
   }
 
@@ -454,7 +454,7 @@ export function attemptBreakthrough(
 
   if (roll <= finalChance) {
     const nextStage = getStageStats(nextCoords.realm, nextCoords.subRealm, chosenFoundation);
-    // Scale yearly Aether absorption cleanly with the new stage
+    // Scale yearly Qi absorption cleanly with the new stage
     const nextRate = mul(nextStage.aetherPool, 0.32);
     const nextPeakRealm = Math.max(state.peakRealm, nextCoords.realm);
     const nextPeakSub =

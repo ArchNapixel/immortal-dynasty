@@ -149,7 +149,7 @@ export function simulateLivingWorldYears(params: {
           role: npc.role,
           peakRealm: npc.realm,
           diedYear: params.currentWorldYear,
-          note: 'Perished in Aether Deviation / Ambush',
+          note: 'Perished in Qi Deviation / Ambush',
         });
         if (digest.length < 4) digest.push(`${npc.name} perished in a frontier ambush.`);
         continue;

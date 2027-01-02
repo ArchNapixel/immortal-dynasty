@@ -1,5 +1,5 @@
 /**
- * Phase 7 — Aether Roots, Mutant Affinities & Hereditary Ancient Bloodlines (`genetics.ts`).
+ * Phase 7 — Qi Roots, Mutant Affinities & Hereditary Ancient Bloodlines (`genetics.ts`).
  */
 
 import { createRng } from './prng.ts';
@@ -53,7 +53,7 @@ export const ANCIENT_BLOODLINES: Readonly<
   },
   void_devouring_physique: {
     name: 'Void-Devouring Physique',
-    bonusText: 'Devours enemy Aether & resists Law Erosion.',
+    bonusText: 'Devours enemy Qi & resists Law Erosion.',
     maxSpeedBonus: 0.55,
   },
 });
@@ -73,7 +73,7 @@ const ROOT_SPEED_MULT: Readonly<Record<ExtendedAetherRootId, number>> = Object.f
 });
 
 /**
- * Computes hereditary Aether Root & Ancient Bloodline purity for a child
+ * Computes hereditary Spirit Root & Ancient Bloodline purity for a child
  * from two parents plus Clan Legacy bloodline purity tier (`0..5`).
  */
 export function inheritGenetics(params: {
@@ -108,7 +108,7 @@ export function inheritGenetics(params: {
           Math.min(100, avgPurity + rng.int(-8, 10) + legacyBonus + atavisticSpike - dilutionPenalty),
         );
 
-  // Inherit Aether Root
+  // Inherit Spirit Root
   const rootRoll = rng.next() + legacyBonus * 0.008;
   let aetherRoot: ExtendedAetherRootId = params.parentA.aetherRoot;
   if (rootRoll >= 0.99) aetherRoot = 'primordial_chaos';

@@ -27,7 +27,7 @@ export interface StrongholdTierDef {
 export const STRONGHOLD_TIERS: readonly StrongholdTierDef[] = Object.freeze([
   { id: 'leyline_camp', rank: 1, name: 'Leyline Camp', maxLegions: 2_000, wardStrength: 1.0, upgradeCost: 0, description: 'Humble frontier encampment over a minor vein.' },
   { id: 'mountain_keep', rank: 2, name: 'Mountain Keep', maxLegions: 15_000, wardStrength: 1.2, upgradeCost: 350, description: 'Fortified stone keep with basic barrier wards.' },
-  { id: 'minor_order', rank: 3, name: 'Minor Order', maxLegions: 80_000, wardStrength: 1.45, upgradeCost: 1_500, description: 'Recognized arcane order with outer disciples and halls.' },
+  { id: 'minor_order', rank: 3, name: 'Minor Sect', maxLegions: 80_000, wardStrength: 1.45, upgradeCost: 1_500, description: 'Recognized arcane order with outer disciples and halls.' },
   { id: 'great_house', rank: 4, name: 'Great House', maxLegions: 400_000, wardStrength: 1.75, upgradeCost: 8_000, description: 'Regional hegemon commanding banner armies.' },
   { id: 'grand_citadel', rank: 5, name: 'Grand Citadel', maxLegions: 2_500_000, wardStrength: 2.15, upgradeCost: 45_000, description: 'Multi-spire citadel powered by a Grand Leyline Array.' },
   { id: 'holy_dominion', rank: 6, name: 'Holy Dominion', maxLegions: 20_000_000, wardStrength: 2.7, upgradeCost: 250_000, description: 'Continental sovereign seat across lower and upper planes.' },
@@ -50,11 +50,11 @@ export const ERA_CURRENCY_ORDER: readonly EraCurrencyId[] = Object.freeze([
 ]);
 
 export const ERA_CURRENCY_LABELS: Readonly<Record<EraCurrencyId, string>> = Object.freeze({
-  aether_stones: 'Aether Stones (Era I–II)',
+  aether_stones: 'Qi Stones (Era I–II)',
   immortal_crystals: 'Immortal Crystals (Era III–V)',
   divine_source: 'Divine Source (Era VI)',
   chaos_essence: 'Chaos Essence (Era VII–VIII)',
-  primordial_aether: 'Primordial Aether (Era IX–X)',
+  primordial_aether: 'Primordial Qi (Era IX–X)',
 });
 
 export type StipendTierId = 'spartan' | 'standard' | 'lavish';
@@ -244,7 +244,7 @@ export function upgradeStronghold(domain: CitadelDomainState): {
     return {
       domain,
       upgraded: false,
-      reason: `Requires ${next.upgradeCost.toLocaleString()} Aether Stones to upgrade to ${next.name}.`,
+      reason: `Requires ${next.upgradeCost.toLocaleString()} Qi Stones to upgrade to ${next.name}.`,
     };
   }
   return {
@@ -262,7 +262,7 @@ export function upgradeStronghold(domain: CitadelDomainState): {
 }
 
 /**
- * Computes annual Aether Stone upkeep for a total troop count under the active stipend.
+ * Computes annual Qi Stone upkeep for a total troop count under the active stipend.
  */
 export function computeLegionUpkeep(totalTroops: number, stipend: StipendTierId): BigNum {
   if (totalTroops <= 0) return ZERO;

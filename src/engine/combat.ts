@@ -329,7 +329,7 @@ export function resolveGrandBattle(params: {
         : `Morale rout & Sky-to-Ground spillover concluded. Attacker survivors: ${attSurviving.toLocaleString()}/${attInitial.toLocaleString()}; Defender survivors: ${defSurviving.toLocaleString()}/${defInitial.toLocaleString()}.`;
 
   if (lootAetherStones > 0) {
-    phase4Summary += ` Captured +${lootAetherStones.toLocaleString()} Aether Stones.`;
+    phase4Summary += ` Captured +${lootAetherStones.toLocaleString()} Qi Stones.`;
   }
 
   phases.push({

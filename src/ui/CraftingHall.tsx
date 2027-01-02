@@ -297,7 +297,7 @@ export function CraftingHall({ gameState, onUpdateState }: CraftingHallProps) {
             <option value="hero_armor">Hero Armor (Warplate)</option>
             <option value="hero_ward">Hero Ward Sigil</option>
             <option value="legion_armaments">Million-Scale Legion Armaments</option>
-            <option value="siege_cannon">Aether-Stone Siege Cannon</option>
+            <option value="siege_cannon">Qi-Stone Siege Cannon</option>
             <option value="star_sea_warship">Star-Sea Warship</option>
           </select>
           <label className="block">
